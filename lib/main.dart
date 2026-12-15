@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'pages/activity_page.dart';
+import 'pages/create_activity_page.dart';
+import 'pages/profile_page.dart';
+
 // Les clés ne sont pas écrites dans le code : on les passe au lancement
 //   flutter run --dart-define=SUPABASE_URL=... --dart-define=SUPABASE_ANON_KEY=...
 const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
@@ -9,7 +13,10 @@ const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   if (supabaseUrl.isNotEmpty) {
-    await Supabase.initialize(url: supabaseUrl, publishableKey: supabaseAnonKey);
+    await Supabase.initialize(
+      url: supabaseUrl,
+      publishableKey: supabaseAnonKey,
+    );
   }
   runApp(const JmapApp());
 }
@@ -135,12 +142,16 @@ class _AuthPageState extends State<AuthPage> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('JMAP',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.displaySmall),
+                  Text(
+                    'JMAP',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.displaySmall,
+                  ),
                   const SizedBox(height: 8),
-                  const Text('Trouve des gens pour faire des trucs ensemble.',
-                      textAlign: TextAlign.center),
+                  const Text(
+                    'Trouve des gens pour faire des trucs ensemble.',
+                    textAlign: TextAlign.center,
+                  ),
                   const SizedBox(height: 32),
                   if (_signUp) ...[
                     TextField(
@@ -158,8 +169,9 @@ class _AuthPageState extends State<AuthPage> {
                   TextField(
                     controller: _password,
                     obscureText: true,
-                    decoration:
-                        const InputDecoration(labelText: 'Mot de passe'),
+                    decoration: const InputDecoration(
+                      labelText: 'Mot de passe',
+                    ),
                   ),
                   const SizedBox(height: 24),
                   FilledButton(
@@ -168,9 +180,11 @@ class _AuthPageState extends State<AuthPage> {
                   ),
                   TextButton(
                     onPressed: () => setState(() => _signUp = !_signUp),
-                    child: Text(_signUp
-                        ? 'J\'ai déjà un compte'
-                        : 'Pas de compte ? S\'inscrire'),
+                    child: Text(
+                      _signUp
+                          ? 'J\'ai déjà un compte'
+                          : 'Pas de compte ? S\'inscrire',
+                    ),
                   ),
                 ],
               ),
@@ -182,57 +196,120 @@ class _AuthPageState extends State<AuthPage> {
   }
 }
 
-class ActivitiesPage extends StatelessWidget {
+class ActivitiesPage extends StatefulWidget {
   const ActivitiesPage({super.key});
 
   @override
+  State<ActivitiesPage> createState() => _ActivitiesPageState();
+}
+
+class _ActivitiesPageState extends State<ActivitiesPage> {
+  final _db = Supabase.instance.client;
+  late Future<List<Map<String, dynamic>>> _future = _fetch();
+
+  /// Activités à venir, sans celles des membres que j'ai bloqués.
+  Future<List<Map<String, dynamic>>> _fetch() async {
+    final results = await Future.wait([
+      _db
+          .from('activities')
+          .select('id, host_id, title, place_name, city, starts_at')
+          .gte('starts_at', DateTime.now().toUtc().toIso8601String())
+          .order('starts_at')
+          .limit(50),
+      _db
+          .from('blocks')
+          .select('blocked_id')
+          .eq('blocker_id', _db.auth.currentUser!.id),
+    ]);
+    final blocked = {for (final b in results[1]) b['blocked_id'] as String};
+    return results[0].where((a) => !blocked.contains(a['host_id'])).toList();
+  }
+
+  Future<void> _refresh() async {
+    final f = _fetch();
+    setState(() => _future = f);
+    await f;
+  }
+
+  Future<void> _open(Widget page) async {
+    final changed = await Navigator.of(
+      context,
+    ).push<bool>(MaterialPageRoute(builder: (_) => page));
+    if (changed == true && mounted) _refresh();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final db = Supabase.instance.client;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Activités'),
         actions: [
           IconButton(
-            tooltip: 'Se déconnecter',
-            icon: const Icon(Icons.logout),
-            onPressed: () => db.auth.signOut(),
+            tooltip: 'Mon profil',
+            icon: const Icon(Icons.account_circle_outlined),
+            onPressed: () => _open(const ProfilePage()),
           ),
         ],
       ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _open(const CreateActivityPage()),
+        icon: const Icon(Icons.add),
+        label: const Text('Créer'),
+      ),
       body: FutureBuilder<List<Map<String, dynamic>>>(
-        future: db
-            .from('activities')
-            .select('id, title, place_name, city, starts_at')
-            .gte('starts_at', DateTime.now().toUtc().toIso8601String())
-            .order('starts_at')
-            .limit(50),
+        future: _future,
         builder: (context, snap) {
           if (snap.connectionState != ConnectionState.done) {
             return const Center(child: CircularProgressIndicator());
           }
           if (snap.hasError) {
-            return const Center(child: Text('Impossible de charger les activités.'));
+            return _scrollable(
+              const Text('Impossible de charger les activités.'),
+            );
           }
           final rows = snap.data ?? [];
           if (rows.isEmpty) {
-            return const Center(
-                child: Text('Aucune activité pour l\'instant. Crée la première !'));
+            return _scrollable(
+              const Text('Aucune activité pour l\'instant. Crée la première !'),
+            );
           }
-          return ListView.separated(
-            itemCount: rows.length,
-            separatorBuilder: (_, _) => const Divider(height: 1),
-            itemBuilder: (context, i) {
-              final a = rows[i];
-              final when = DateTime.parse(a['starts_at'] as String).toLocal();
-              return ListTile(
-                title: Text(a['title'] as String),
-                subtitle: Text(
-                    '${a['place_name']}, ${a['city']} · ${when.day}/${when.month} à ${when.hour}h${when.minute.toString().padLeft(2, '0')}'),
-              );
-            },
+          return RefreshIndicator(
+            onRefresh: _refresh,
+            child: ListView.separated(
+              physics: const AlwaysScrollableScrollPhysics(),
+              itemCount: rows.length,
+              separatorBuilder: (_, _) => const Divider(height: 1),
+              itemBuilder: (context, i) {
+                final a = rows[i];
+                final when = DateTime.parse(a['starts_at'] as String).toLocal();
+                return ListTile(
+                  title: Text(a['title'] as String),
+                  subtitle: Text(
+                    '${a['place_name']}, ${a['city']} · ${when.day}/${when.month} à ${when.hour}h${when.minute.toString().padLeft(2, '0')}',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () =>
+                      _open(ActivityPage(activityId: a['id'] as String)),
+                );
+              },
+            ),
           );
         },
       ),
     );
   }
+
+  /// Message centré qu'on peut quand même tirer vers le bas pour rafraîchir.
+  Widget _scrollable(Widget child) => RefreshIndicator(
+    onRefresh: _refresh,
+    child: LayoutBuilder(
+      builder: (context, c) => SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        child: SizedBox(
+          height: c.maxHeight,
+          child: Center(child: child),
+        ),
+      ),
+    ),
+  );
 }

@@ -1,0 +1,270 @@
+import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+/// Mon profil : prénom, bio, centres d'intérêt, membres bloqués,
+/// déconnexion et suppression du compte.
+class ProfilePage extends StatefulWidget {
+  const ProfilePage({super.key});
+
+  @override
+  State<ProfilePage> createState() => _ProfilePageState();
+}
+
+class _ProfilePageState extends State<ProfilePage> {
+  static const _maxInterests = 10;
+
+  final _db = Supabase.instance.client;
+  final _name = TextEditingController();
+  final _bio = TextEditingController();
+  final _interest = TextEditingController();
+  List<String> _interests = [];
+  List<Map<String, dynamic>> _blocked = [];
+  bool _loading = true;
+  bool _busy = false;
+
+  String get _me => _db.auth.currentUser!.id;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _bio.dispose();
+    _interest.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final results = await Future.wait<dynamic>([
+        _db
+            .from('profiles')
+            .select('display_name, bio, interests')
+            .eq('id', _me)
+            .single(),
+        _db
+            .from('blocks')
+            .select('blocked_id, profiles!blocks_blocked_id_fkey(display_name)')
+            .eq('blocker_id', _me),
+      ]);
+      if (!mounted) return;
+      final p = results[0] as Map<String, dynamic>;
+      setState(() {
+        _name.text = p['display_name'] as String;
+        _bio.text = p['bio'] as String;
+        _interests = List<String>.from(p['interests'] as List);
+        _blocked = List<Map<String, dynamic>>.from(results[1] as List);
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      _toast('Impossible de charger ton profil.');
+    }
+  }
+
+  void _addInterest() {
+    final v = _interest.text.trim();
+    if (v.isEmpty) return;
+    if (_interests.length >= _maxInterests) {
+      _toast('$_maxInterests centres d\'intérêt maximum.');
+      return;
+    }
+    if (!_interests.any((i) => i.toLowerCase() == v.toLowerCase())) {
+      setState(() => _interests.add(v));
+    }
+    _interest.clear();
+  }
+
+  Future<void> _save() async {
+    if (_name.text.trim().isEmpty) {
+      _toast('Indique ton prénom.');
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await _db
+          .from('profiles')
+          .update({
+            'display_name': _name.text.trim(),
+            'bio': _bio.text.trim(),
+            'interests': _interests,
+          })
+          .eq('id', _me);
+      _toast('Profil enregistré.');
+    } catch (_) {
+      _toast('Impossible d\'enregistrer. Réessaie.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _unblock(String userId) async {
+    try {
+      await _db
+          .from('blocks')
+          .delete()
+          .eq('blocker_id', _me)
+          .eq('blocked_id', userId);
+      if (mounted) {
+        setState(() => _blocked.removeWhere((b) => b['blocked_id'] == userId));
+      }
+    } catch (_) {
+      _toast('Une erreur est survenue. Réessaie.');
+    }
+  }
+
+  Future<void> _signOut() async {
+    await _db.auth.signOut();
+    if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+  }
+
+  Future<void> _deleteAccount() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Supprimer ton compte ?'),
+        content: const Text(
+          'Ton profil, tes activités, tes participations et tes messages seront définitivement supprimés. '
+          'Cette action est irréversible.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Annuler'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(ctx).colorScheme.error,
+            ),
+            child: const Text('Supprimer définitivement'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    setState(() => _busy = true);
+    try {
+      await _db.rpc('delete_my_account');
+    } catch (_) {
+      _toast('La suppression a échoué. Réessaie.');
+      if (mounted) setState(() => _busy = false);
+      return;
+    }
+    // Le compte n'existe plus côté serveur : on efface seulement la session locale.
+    try {
+      await _db.auth.signOut(scope: SignOutScope.local);
+    } catch (_) {}
+    if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+  }
+
+  void _toast(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Mon profil')),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.all(24),
+              children: [
+                Text(_db.auth.currentUser?.email ?? '', style: text.bodySmall),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: _name,
+                  maxLength: 50,
+                  decoration: const InputDecoration(labelText: 'Prénom'),
+                ),
+                TextField(
+                  controller: _bio,
+                  maxLength: 300,
+                  maxLines: 4,
+                  minLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'Bio',
+                    hintText: 'Quelques mots sur toi…',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text('Centres d\'intérêt', style: text.titleSmall),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final i in _interests)
+                      InputChip(
+                        label: Text(i),
+                        onDeleted: () => setState(() => _interests.remove(i)),
+                      ),
+                  ],
+                ),
+                TextField(
+                  controller: _interest,
+                  maxLength: 30,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: InputDecoration(
+                    hintText: 'Foot, randonnée, jeux de société…',
+                    counterText: '',
+                    suffixIcon: IconButton(
+                      tooltip: 'Ajouter',
+                      icon: const Icon(Icons.add),
+                      onPressed: _addInterest,
+                    ),
+                  ),
+                  onSubmitted: (_) => _addInterest(),
+                ),
+                const SizedBox(height: 24),
+                FilledButton(
+                  onPressed: _busy ? null : _save,
+                  child: const Text('Enregistrer'),
+                ),
+                const SizedBox(height: 32),
+                Text('Membres bloqués', style: text.titleMedium),
+                const SizedBox(height: 8),
+                if (_blocked.isEmpty)
+                  const Text('Aucun.')
+                else
+                  for (final b in _blocked)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(_blockedName(b)),
+                      trailing: TextButton(
+                        onPressed: () => _unblock(b['blocked_id'] as String),
+                        child: const Text('Débloquer'),
+                      ),
+                    ),
+                const SizedBox(height: 32),
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : _signOut,
+                  icon: const Icon(Icons.logout),
+                  label: const Text('Se déconnecter'),
+                ),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: _busy ? null : _deleteAccount,
+                  style: TextButton.styleFrom(
+                    foregroundColor: Theme.of(context).colorScheme.error,
+                  ),
+                  child: const Text('Supprimer mon compte'),
+                ),
+              ],
+            ),
+    );
+  }
+
+  String _blockedName(Map<String, dynamic> b) {
+    final n = (b['profiles']?['display_name'] as String?)?.trim();
+    return (n == null || n.isEmpty) ? 'Membre' : n;
+  }
+}

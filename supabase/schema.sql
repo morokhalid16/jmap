@@ -155,3 +155,7 @@ language sql security definer set search_path = public, auth as $$
 $$;
 revoke all on function public.delete_my_account() from public, anon;
 grant execute on function public.delete_my_account() to authenticated;
+
+-- Temps réel pour la discussion : diffuse les nouveaux messages aux membres connectés
+-- (les règles RLS ci-dessus s'appliquent aussi au temps réel).
+alter publication supabase_realtime add table public.messages;
