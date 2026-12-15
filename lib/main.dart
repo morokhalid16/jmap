@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'pages/activity_page.dart';
 import 'pages/create_activity_page.dart';
+import 'pages/legal_page.dart';
 import 'pages/profile_page.dart';
 
 // Les clés ne sont pas écrites dans le code : on les passe au lancement
@@ -29,6 +31,10 @@ class JmapApp extends StatelessWidget {
     return MaterialApp(
       title: 'JMAP',
       debugShowCheckedModeBanner: false,
+      // Calendriers, horloges et textes système en français
+      locale: const Locale('fr', 'FR'),
+      supportedLocales: const [Locale('fr', 'FR')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF6C5CE7)),
         useMaterial3: true,
@@ -87,6 +93,7 @@ class _AuthPageState extends State<AuthPage> {
   final _password = TextEditingController();
   final _name = TextEditingController();
   bool _signUp = false;
+  bool _accepted = false;
   bool _loading = false;
 
   @override
@@ -98,6 +105,18 @@ class _AuthPageState extends State<AuthPage> {
   }
 
   Future<void> _submit() async {
+    if (_signUp) {
+      if (_name.text.trim().isEmpty) {
+        _toast('Indique ton prénom.');
+        return;
+      }
+      if (!_accepted) {
+        _toast(
+          'Tu dois avoir 18 ans et accepter les conditions pour t\'inscrire.',
+        );
+        return;
+      }
+    }
     setState(() => _loading = true);
     final auth = Supabase.instance.client.auth;
     try {
@@ -105,7 +124,11 @@ class _AuthPageState extends State<AuthPage> {
         await auth.signUp(
           email: _email.text.trim(),
           password: _password.text,
-          data: {'display_name': _name.text.trim()},
+          data: {
+            'display_name': _name.text.trim(),
+            // Enregistré dans le profil par le trigger handle_new_user
+            'terms_version': termsVersion,
+          },
         );
         if (mounted && auth.currentSession == null) {
           _toast('Vérifie ta boîte mail pour confirmer ton compte.');
@@ -123,6 +146,51 @@ class _AuthPageState extends State<AuthPage> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  Widget _termsCheckbox(BuildContext context) {
+    final link = TextStyle(
+      color: Theme.of(context).colorScheme.primary,
+      decoration: TextDecoration.underline,
+    );
+    Widget linkTo(String label, LegalDoc doc) => InkWell(
+      onTap: () => openLegal(context, doc),
+      child: Text(label, style: link),
+    );
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Checkbox(
+          value: _accepted,
+          onChanged: (v) => setState(() => _accepted = v ?? false),
+        ),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  const TextSpan(
+                    text: 'J\'ai 18 ans ou plus et j\'accepte les ',
+                  ),
+                  WidgetSpan(
+                    child: linkTo('conditions d\'utilisation', LegalDoc.terms),
+                  ),
+                  const TextSpan(text: ' et la '),
+                  WidgetSpan(
+                    child: linkTo(
+                      'politique de confidentialité',
+                      LegalDoc.privacy,
+                    ),
+                  ),
+                  const TextSpan(text: '.'),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   void _toast(String msg) {
@@ -173,13 +241,20 @@ class _AuthPageState extends State<AuthPage> {
                       labelText: 'Mot de passe',
                     ),
                   ),
+                  if (_signUp) ...[
+                    const SizedBox(height: 16),
+                    _termsCheckbox(context),
+                  ],
                   const SizedBox(height: 24),
                   FilledButton(
                     onPressed: _loading ? null : _submit,
                     child: Text(_signUp ? 'Créer mon compte' : 'Se connecter'),
                   ),
                   TextButton(
-                    onPressed: () => setState(() => _signUp = !_signUp),
+                    onPressed: () => setState(() {
+                      _signUp = !_signUp;
+                      _accepted = false;
+                    }),
                     child: Text(
                       _signUp
                           ? 'J\'ai déjà un compte'

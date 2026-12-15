@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'legal_page.dart';
+
 /// Mon profil : prénom, bio, centres d'intérêt, membres bloqués,
 /// déconnexion et suppression du compte.
 class ProfilePage extends StatefulWidget {
@@ -245,6 +247,19 @@ class _ProfilePageState extends State<ProfilePage> {
                       ),
                     ),
                 const SizedBox(height: 32),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Conditions d\'utilisation'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => openLegal(context, LegalDoc.terms),
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Politique de confidentialité'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => openLegal(context, LegalDoc.privacy),
+                ),
+                const SizedBox(height: 16),
                 OutlinedButton.icon(
                   onPressed: _busy ? null : _signOut,
                   icon: const Icon(Icons.logout),

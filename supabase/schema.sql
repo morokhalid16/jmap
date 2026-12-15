@@ -7,14 +7,21 @@ create table public.profiles (
   bio text not null default '' check (char_length(bio) <= 300),
   interests text[] not null default '{}',
   avatar_url text,
+  terms_version text,              -- version des conditions acceptée à l'inscription
+  terms_accepted_at timestamptz,
   created_at timestamptz not null default now()
 );
 
 create function public.handle_new_user() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  insert into public.profiles (id, display_name)
-  values (new.id, coalesce(new.raw_user_meta_data->>'display_name', ''));
+  insert into public.profiles (id, display_name, terms_version, terms_accepted_at)
+  values (
+    new.id,
+    coalesce(new.raw_user_meta_data->>'display_name', ''),
+    new.raw_user_meta_data->>'terms_version',
+    case when new.raw_user_meta_data ? 'terms_version' then now() end
+  );
   return new;
 end $$;
 
