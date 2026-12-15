@@ -6,7 +6,7 @@ create table public.profiles (
   display_name text not null default '',
   bio text not null default '' check (char_length(bio) <= 300),
   interests text[] not null default '{}',
-  avatar_url text,
+  avatar_path text,                -- chemin dans le bucket « photos » (voir fin du fichier)
   terms_version text,              -- version des conditions acceptée à l'inscription
   terms_accepted_at timestamptz,
   created_at timestamptz not null default now()
@@ -41,6 +41,7 @@ create table public.activities (
   lng double precision,
   starts_at timestamptz not null,
   max_participants int check (max_participants is null or max_participants >= 2),
+  photo_path text,
   created_at timestamptz not null default now()
 );
 create index on public.activities (city, starts_at);
@@ -166,3 +167,79 @@ grant execute on function public.delete_my_account() to authenticated;
 -- Temps réel pour la discussion : diffuse les nouveaux messages aux membres connectés
 -- (les règles RLS ci-dessus s'appliquent aussi au temps réel).
 alter publication supabase_realtime add table public.messages;
+
+-- Photos : le chemin est stocké en base (« <user_id>/avatar-123.jpg »), jamais une URL :
+-- un membre ne peut donc pas faire pointer sa photo vers un site extérieur.
+alter table public.profiles add constraint avatar_dans_mon_dossier
+  check (avatar_path is null or (avatar_path like id::text || '/%' and avatar_path not like '%..%'));
+
+alter table public.activities add constraint photo_dans_mon_dossier
+  check (photo_path is null or (photo_path like host_id::text || '/%' and photo_path not like '%..%'));
+
+-- Bucket public en lecture (les photos s'affichent via leur URL), 5 Mo max, images seulement.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('photos', 'photos', true, 5242880, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do nothing;
+
+-- Chaque membre n'écrit, ne liste et ne supprime que dans son propre dossier.
+create policy "photos : je liste mon dossier" on storage.objects
+  for select to authenticated
+  using (bucket_id = 'photos' and (storage.foldername(name))[1] = auth.uid()::text);
+create policy "photos : j'ajoute dans mon dossier" on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'photos' and (storage.foldername(name))[1] = auth.uid()::text);
+create policy "photos : je modifie mon dossier" on storage.objects
+  for update to authenticated
+  using (bucket_id = 'photos' and (storage.foldername(name))[1] = auth.uid()::text)
+  with check (bucket_id = 'photos' and (storage.foldername(name))[1] = auth.uid()::text);
+create policy "photos : je supprime dans mon dossier" on storage.objects
+  for delete to authenticated
+  using (bucket_id = 'photos' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- « J'aime » et commentaires publics (la discussion, elle, reste réservée aux participants)
+
+create table public.activity_likes (
+  activity_id uuid references public.activities(id) on delete cascade,
+  user_id uuid references public.profiles(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (activity_id, user_id)
+);
+
+create table public.activity_comments (
+  id bigint generated always as identity primary key,
+  activity_id uuid not null references public.activities(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  body text not null check (char_length(body) between 1 and 500),
+  created_at timestamptz not null default now()
+);
+create index on public.activity_comments (activity_id, created_at);
+
+alter table public.activity_likes enable row level security;
+alter table public.activity_comments enable row level security;
+
+create policy "likes lisibles par les connectés" on public.activity_likes
+  for select to authenticated using (true);
+create policy "j'aime une activité" on public.activity_likes
+  for insert to authenticated with check (user_id = auth.uid());
+create policy "je retire mon j'aime" on public.activity_likes
+  for delete to authenticated using (user_id = auth.uid());
+
+-- Un membre qui m'a bloqué ne voit pas mes commentaires (comme pour le profil).
+create policy "commentaires lisibles par les connectés" on public.activity_comments
+  for select to authenticated using (
+    not exists (select 1 from public.blocks b
+                where b.blocker_id = activity_comments.user_id and b.blocked_id = auth.uid())
+  );
+-- On ne peut commenter qu'une activité qu'on voit (donc pas celle de quelqu'un qui nous a bloqué).
+create policy "je commente" on public.activity_comments
+  for insert to authenticated with check (
+    user_id = auth.uid()
+    and exists (select 1 from public.activities a where a.id = activity_comments.activity_id)
+  );
+-- Je supprime mes commentaires ; l'organisateur peut supprimer ceux de son activité.
+create policy "je supprime un commentaire" on public.activity_comments
+  for delete to authenticated using (
+    user_id = auth.uid()
+    or exists (select 1 from public.activities a
+               where a.id = activity_comments.activity_id and a.host_id = auth.uid())
+  );

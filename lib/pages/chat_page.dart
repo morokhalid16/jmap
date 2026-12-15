@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../theme.dart';
 import '../widgets/report_dialog.dart';
 import 'user_page.dart';
 
@@ -282,8 +283,16 @@ class _Bubble extends StatelessWidget {
               margin: const EdgeInsets.symmetric(vertical: 2),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
-                color: mine ? colors.primary : colors.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(16),
+                gradient: mine ? Brand.gradient : null,
+                color: mine ? null : colors.surfaceContainerLow,
+                border: mine ? null : Border.all(color: colors.outlineVariant),
+                // Coin « pointe » du côté de l'auteur
+                borderRadius: BorderRadius.only(
+                  topLeft: const Radius.circular(20),
+                  topRight: const Radius.circular(20),
+                  bottomLeft: Radius.circular(mine ? 20 : 6),
+                  bottomRight: Radius.circular(mine ? 6 : 20),
+                ),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.end,

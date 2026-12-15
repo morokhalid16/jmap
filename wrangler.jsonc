@@ -1,0 +1,15 @@
+// Déploiement de l'app web JMAP sur Cloudflare (même compte que pdfgratuit.com).
+// Publier : ./deploy_web.sh
+{
+  "name": "jmap",
+  "compatibility_date": "2025-01-01",
+  "workers_dev": true,
+  "assets": {
+    "directory": "./build/web",
+    // L'app gère elle-même ses pages : toute adresse inconnue renvoie index.html
+    "not_found_handling": "single-page-application"
+  },
+  "routes": [
+    { "pattern": "jmap.pdfgratuit.com", "custom_domain": true }
+  ]
+}

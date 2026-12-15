@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../widgets/avatar.dart';
 import '../widgets/report_dialog.dart';
 
 /// Profil d'un autre membre : bio, centres d'intérêt, bloquer / signaler.
@@ -35,7 +36,7 @@ class _UserPageState extends State<UserPage> {
       final results = await Future.wait<dynamic>([
         _db
             .from('profiles')
-            .select('display_name, bio, interests')
+            .select('display_name, bio, interests, avatar_path')
             .eq('id', widget.userId)
             .maybeSingle(),
         _db
@@ -133,9 +134,7 @@ class _UserPageState extends State<UserPage> {
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
-        const Center(
-          child: CircleAvatar(radius: 40, child: Icon(Icons.person, size: 40)),
-        ),
+        ProfileHeader(path: p['avatar_path'] as String?),
         const SizedBox(height: 16),
         Text(
           name.isEmpty ? 'Membre' : name,

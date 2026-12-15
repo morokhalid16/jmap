@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../services/photos.dart';
+import '../widgets/avatar.dart';
+import '../widgets/ui.dart';
 import 'legal_page.dart';
 
 /// Mon profil : prénom, bio, centres d'intérêt, membres bloqués,
@@ -20,6 +23,8 @@ class _ProfilePageState extends State<ProfilePage> {
   final _bio = TextEditingController();
   final _interest = TextEditingController();
   List<String> _interests = [];
+  String? _avatar;
+  bool _uploading = false;
   List<Map<String, dynamic>> _blocked = [];
   bool _loading = true;
   bool _busy = false;
@@ -45,7 +50,7 @@ class _ProfilePageState extends State<ProfilePage> {
       final results = await Future.wait<dynamic>([
         _db
             .from('profiles')
-            .select('display_name, bio, interests')
+            .select('display_name, bio, interests, avatar_path')
             .eq('id', _me)
             .single(),
         _db
@@ -59,6 +64,7 @@ class _ProfilePageState extends State<ProfilePage> {
         _name.text = p['display_name'] as String;
         _bio.text = p['bio'] as String;
         _interests = List<String>.from(p['interests'] as List);
+        _avatar = p['avatar_path'] as String?;
         _blocked = List<Map<String, dynamic>>.from(results[1] as List);
         _loading = false;
       });
@@ -66,6 +72,40 @@ class _ProfilePageState extends State<ProfilePage> {
       if (!mounted) return;
       setState(() => _loading = false);
       _toast('Impossible de charger ton profil.');
+    }
+  }
+
+  /// Choisit une photo, l'envoie, l'enregistre dans le profil et supprime l'ancienne.
+  Future<void> _changeAvatar() async {
+    final f = await pickPhoto();
+    if (f == null) return;
+    setState(() => _uploading = true);
+    String? path;
+    try {
+      path = await uploadPhoto(f, prefix: 'avatar');
+      await _db.from('profiles').update({'avatar_path': path}).eq('id', _me);
+      final old = _avatar;
+      if (mounted) setState(() => _avatar = path);
+      if (old != null) deletePhotos([old]);
+    } on PhotoException catch (e) {
+      _toast(e.message);
+    } catch (_) {
+      if (path != null) deletePhotos([path]);
+      _toast('Impossible d\'enregistrer la photo. Réessaie.');
+    } finally {
+      if (mounted) setState(() => _uploading = false);
+    }
+  }
+
+  Future<void> _removeAvatar() async {
+    final old = _avatar;
+    if (old == null) return;
+    try {
+      await _db.from('profiles').update({'avatar_path': null}).eq('id', _me);
+      if (mounted) setState(() => _avatar = null);
+      deletePhotos([old]);
+    } catch (_) {
+      _toast('Une erreur est survenue. Réessaie.');
     }
   }
 
@@ -152,6 +192,8 @@ class _ProfilePageState extends State<ProfilePage> {
     if (ok != true) return;
     setState(() => _busy = true);
     try {
+      // Les photos sont dans le stockage, pas dans la base : on les efface d'abord.
+      await deleteAllMyPhotos();
       await _db.rpc('delete_my_account');
     } catch (_) {
       _toast('La suppression a échoué. Réessaie.');
@@ -178,9 +220,25 @@ class _ProfilePageState extends State<ProfilePage> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
               children: [
-                Text(_db.auth.currentUser?.email ?? '', style: text.bodySmall),
+                ProfileHeader(
+                  path: _avatar,
+                  busy: _uploading,
+                  onEdit: _changeAvatar,
+                ),
+                if (_avatar != null)
+                  Center(
+                    child: TextButton(
+                      onPressed: _uploading ? null : _removeAvatar,
+                      child: const Text('Retirer la photo'),
+                    ),
+                  ),
+                Text(
+                  _db.auth.currentUser?.email ?? '',
+                  textAlign: TextAlign.center,
+                  style: text.bodySmall,
+                ),
                 const SizedBox(height: 16),
                 TextField(
                   controller: _name,
@@ -227,9 +285,11 @@ class _ProfilePageState extends State<ProfilePage> {
                   onSubmitted: (_) => _addInterest(),
                 ),
                 const SizedBox(height: 24),
-                FilledButton(
-                  onPressed: _busy ? null : _save,
-                  child: const Text('Enregistrer'),
+                GradientButton(
+                  label: 'Enregistrer',
+                  icon: Icons.check_rounded,
+                  loading: _busy,
+                  onPressed: _save,
                 ),
                 const SizedBox(height: 32),
                 Text('Membres bloqués', style: text.titleMedium),

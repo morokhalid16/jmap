@@ -1,0 +1,23 @@
+# En-têtes servis par Cloudflare pour l'app web JMAP
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: DENY
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+
+# Toujours vérifier la dernière version de l'app
+/
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
+/flutter_bootstrap.js
+  Cache-Control: no-cache
+/flutter_service_worker.js
+  Cache-Control: no-cache
+/main.dart.js
+  Cache-Control: no-cache
+
+/assets/*
+  Cache-Control: public, max-age=86400
+/canvaskit/*
+  Cache-Control: public, max-age=604800

@@ -36,6 +36,11 @@ select id, user_id, body, created_at from public.messages
 where activity_id = '<activity_id>' and body ilike '%<extrait>%';
 delete from public.messages where id = <id_du_message>;
 
+-- Supprimer un commentaire public (retrouvé grâce au texte cité)
+select id, user_id, body, created_at from public.activity_comments
+where activity_id = '<activity_id>' and body ilike '%<extrait>%';
+delete from public.activity_comments where id = <id_du_commentaire>;
+
 -- Supprimer une activité (participants et discussion partent avec)
 delete from public.activities where id = '<activity_id>';
 

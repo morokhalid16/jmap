@@ -46,3 +46,6 @@ app.*.map.json
 
 # Historique local de l'éditeur (extension Local History)
 .lh/
+
+# Clés Supabase locales (flutter run --dart-define-from-file=env.json)
+env.json
