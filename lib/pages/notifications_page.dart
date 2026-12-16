@@ -8,6 +8,7 @@ import '../theme.dart';
 import '../widgets/avatar.dart';
 import '../widgets/ui.dart';
 import 'activity_page.dart';
+import 'messages_page.dart';
 import 'profile_page.dart';
 import 'user_page.dart';
 
@@ -46,6 +47,22 @@ class _NotificationBellState extends State<NotificationBell> {
           final seen = _seenUnread;
           if (seen != null && unread.difference(seen).isNotEmpty) {
             Sounds.notification();
+            // Bandeau en haut de l'écran pour un nouvel avis anonyme
+            final fresh = rows.where(
+              (n) => n['read_at'] == null && !seen.contains(n['id']),
+            );
+            if (fresh.any((n) => n['type'] == 'profile_note') && mounted) {
+              final navigator = Navigator.of(context);
+              showTopAlert(
+                navigator,
+                name: 'Nouvel avis anonyme',
+                avatarPath: null,
+                text: 'Quelqu\'un a donné son avis sur ton profil 💭',
+                onTap: () => navigator.push(
+                  MaterialPageRoute(builder: (_) => const ProfilePage()),
+                ),
+              );
+            }
           }
           _seenUnread = unread;
           if (mounted) setState(() => _unread = unread.length);

@@ -17,7 +17,9 @@
 /main.dart.js
   Cache-Control: no-cache
 
+# Les polices d'icônes et les fichiers changent à chaque version sans changer de nom :
+# le navigateur revérifie à chaque fois (réponse rapide si rien n'a changé).
 /assets/*
-  Cache-Control: public, max-age=86400
+  Cache-Control: no-cache
 /canvaskit/*
   Cache-Control: public, max-age=604800

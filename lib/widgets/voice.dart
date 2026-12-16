@@ -621,16 +621,32 @@ class _VoicePlayerState extends State<VoicePlayer> {
                     padding: const EdgeInsets.all(9),
                     child: CircularProgressIndicator(strokeWidth: 2, color: fg),
                   )
-                : IconButton(
-                    padding: EdgeInsets.zero,
-                    tooltip: _playing ? 'Pause' : 'Écouter',
-                    onPressed: _toggle,
-                    icon: Icon(
-                      _playing
-                          ? Icons.pause_circle_filled_rounded
-                          : Icons.play_circle_fill_rounded,
-                      color: fg,
-                      size: 34,
+                : Tooltip(
+                    message: _playing ? 'Pause' : 'Écouter',
+                    child: Material(
+                      shape: const CircleBorder(),
+                      clipBehavior: Clip.antiAlias,
+                      color: widget.onDark ? Colors.white : Colors.transparent,
+                      child: Ink(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: widget.onDark ? null : Brand.gradient,
+                        ),
+                        child: InkWell(
+                          onTap: _toggle,
+                          child: Center(
+                            child: Icon(
+                              _playing
+                                  ? Icons.pause_rounded
+                                  : Icons.play_arrow_rounded,
+                              color: widget.onDark
+                                  ? Brand.violet
+                                  : Colors.white,
+                              size: 24,
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
           ),

@@ -11,6 +11,7 @@ import 'create_activity_page.dart';
 import 'messages_page.dart';
 import 'notifications_page.dart';
 import 'profile_page.dart';
+import 'search_people_page.dart';
 import 'stories.dart';
 
 enum _When { all, today, tomorrow, weekend }
@@ -197,6 +198,13 @@ class _HomePageState extends State<HomePage> {
                           ],
                         ),
                       ),
+                      HeaderIconButton(
+                        icon: Icons.person_search_rounded,
+                        count: 0,
+                        tooltip: 'Retrouver des amis',
+                        onPressed: () => _open(const SearchPeoplePage()),
+                      ),
+                      const SizedBox(width: 2),
                       const InboxButton(),
                       const SizedBox(width: 2),
                       NotificationBell(onReturn: _refresh),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../services/photos.dart';
@@ -24,6 +25,8 @@ class _ProfilePageState extends State<ProfilePage> {
 
   final _db = Supabase.instance.client;
   final _name = TextEditingController();
+  final _username = TextEditingController();
+  String _savedUsername = '';
   final _bio = TextEditingController();
   final _interest = TextEditingController();
   List<String> _interests = [];
@@ -49,6 +52,7 @@ class _ProfilePageState extends State<ProfilePage> {
   @override
   void dispose() {
     _name.dispose();
+    _username.dispose();
     _bio.dispose();
     _interest.dispose();
     super.dispose();
@@ -59,7 +63,7 @@ class _ProfilePageState extends State<ProfilePage> {
       final results = await Future.wait<dynamic>([
         _db
             .from('profiles')
-            .select('display_name, bio, interests, avatar_path')
+            .select('display_name, username, bio, interests, avatar_path')
             .eq('id', _me)
             .single(),
         _db
@@ -71,6 +75,8 @@ class _ProfilePageState extends State<ProfilePage> {
       final p = results[0] as Map<String, dynamic>;
       setState(() {
         _name.text = p['display_name'] as String;
+        _savedUsername = (p['username'] as String?) ?? '';
+        _username.text = _savedUsername;
         _bio.text = p['bio'] as String;
         _interests = List<String>.from(p['interests'] as List);
         _avatar = p['avatar_path'] as String?;
@@ -136,17 +142,35 @@ class _ProfilePageState extends State<ProfilePage> {
       _toast('Indique ton prénom.');
       return;
     }
+    final username = _username.text.trim().replaceFirst('@', '').toLowerCase();
+    if (!RegExp(r'^[a-z0-9._]{3,20}$').hasMatch(username)) {
+      _toast(
+        'Identifiant : 3 à 20 caractères, lettres sans accents, chiffres, « . » ou « _ ».',
+      );
+      return;
+    }
     setState(() => _busy = true);
     try {
       await _db
           .from('profiles')
           .update({
             'display_name': _name.text.trim(),
+            'username': username,
             'bio': _bio.text.trim(),
             'interests': _interests,
           })
           .eq('id', _me);
+      setState(() {
+        _savedUsername = username;
+        _username.text = username;
+      });
       _toast('Profil enregistré.');
+    } on PostgrestException catch (e) {
+      _toast(
+        e.code == '23505'
+            ? 'L\'identifiant @$username est déjà pris. Choisis-en un autre.'
+            : 'Impossible d\'enregistrer. Réessaie.',
+      );
     } catch (_) {
       _toast('Impossible d\'enregistrer. Réessaie.');
     } finally {
@@ -250,9 +274,27 @@ class _ProfilePageState extends State<ProfilePage> {
                   FollowStats(
                     followers: _follow!.followers,
                     following: _follow!.following,
+                    userId: _me,
+                    name: _name.text,
                   ),
                   const SizedBox(height: 12),
                 ],
+                if (_savedUsername.isNotEmpty)
+                  Center(
+                    child: TextButton.icon(
+                      onPressed: () {
+                        Clipboard.setData(
+                          ClipboardData(text: '@$_savedUsername'),
+                        );
+                        _toast('Identifiant copié : envoie-le à tes amis !');
+                      },
+                      icon: const Icon(Icons.copy_rounded, size: 16),
+                      label: Text(
+                        '@$_savedUsername',
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ),
                 Text(
                   _db.auth.currentUser?.email ?? '',
                   textAlign: TextAlign.center,
@@ -263,6 +305,16 @@ class _ProfilePageState extends State<ProfilePage> {
                   controller: _name,
                   maxLength: 50,
                   decoration: const InputDecoration(labelText: 'Prénom'),
+                ),
+                TextField(
+                  controller: _username,
+                  maxLength: 20,
+                  autocorrect: false,
+                  decoration: const InputDecoration(
+                    labelText: 'Identifiant',
+                    prefixText: '@',
+                    helperText: 'Tes amis te retrouvent avec cet identifiant.',
+                  ),
                 ),
                 TextField(
                   controller: _bio,

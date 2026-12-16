@@ -525,7 +525,6 @@ class _ConversationPageState extends State<ConversationPage> {
 /// Toucher l'alerte ouvre la conversation ; elle disparaît seule après 4 s.
 RealtimeChannel listenForDirectMessages(BuildContext context) {
   final navigator = Navigator.of(context);
-  OverlayEntry? current;
   return _db
       .channel('dm-alerts-$_me')
       .onPostgresChanges(
@@ -552,34 +551,52 @@ RealtimeChannel listenForDirectMessages(BuildContext context) {
           } catch (_) {}
           final n = (p?['display_name'] as String?)?.trim() ?? '';
           final text = m['body'] as String;
-          final overlay = navigator.overlay;
-          if (overlay == null) return;
-          current?.remove();
-          late final OverlayEntry entry;
-          entry = OverlayEntry(
-            builder: (_) => _TopAlert(
-              name: n.isEmpty ? 'Membre' : n,
-              avatarPath: p?['avatar_path'] as String?,
-              text: text.isEmpty ? '🎤 Message vocal' : text,
-              onTap: () {
-                if (entry.mounted) entry.remove();
-                navigator.push(
-                  MaterialPageRoute(
-                    builder: (_) => ConversationPage(peerId: from),
-                  ),
-                );
-              },
-              onDone: () {
-                if (entry.mounted) entry.remove();
-                if (current == entry) current = null;
-              },
+          showTopAlert(
+            navigator,
+            name: n.isEmpty ? 'Membre' : n,
+            avatarPath: p?['avatar_path'] as String?,
+            text: text.isEmpty ? '🎤 Message vocal' : text,
+            onTap: () => navigator.push(
+              MaterialPageRoute(builder: (_) => ConversationPage(peerId: from)),
             ),
           );
-          current = entry;
-          overlay.insert(entry);
         },
       )
       .subscribe();
+}
+
+OverlayEntry? _currentAlert;
+
+/// Affiche un bandeau en haut de l'écran (remplace le précédent).
+void showTopAlert(
+  NavigatorState navigator, {
+  required String name,
+  required String? avatarPath,
+  required String text,
+  required VoidCallback onTap,
+}) {
+  final overlay = navigator.overlay;
+  if (overlay == null) return;
+  _currentAlert?.remove();
+  late final OverlayEntry entry;
+  entry = OverlayEntry(
+    builder: (_) => _TopAlert(
+      name: name,
+      avatarPath: avatarPath,
+      text: text,
+      onTap: () {
+        if (entry.mounted) entry.remove();
+        if (_currentAlert == entry) _currentAlert = null;
+        onTap();
+      },
+      onDone: () {
+        if (entry.mounted) entry.remove();
+        if (_currentAlert == entry) _currentAlert = null;
+      },
+    ),
+  );
+  _currentAlert = entry;
+  overlay.insert(entry);
 }
 
 /// Bandeau qui descend du haut de l'écran (style notification de téléphone).

@@ -5,7 +5,6 @@ import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../services/photos.dart';
-import '../theme.dart';
 import 'report_dialog.dart';
 import 'ui.dart';
 
@@ -90,7 +89,11 @@ class _ProfileNotesSectionState extends State<ProfileNotesSection> {
 
   Future<void> _publish() async {
     final body = _input.text.trim();
-    if (body.isEmpty && _photo == null) return;
+    if (_sending) return;
+    if (body.isEmpty && _photo == null) {
+      _toast('Écris un avis ou ajoute une photo.');
+      return;
+    }
     setState(() => _sending = true);
     String? path;
     try {
@@ -251,21 +254,51 @@ class _ProfileNotesSectionState extends State<ProfileNotesSection> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TextField(
-            controller: _input,
-            minLines: 2,
-            maxLines: 6,
-            maxLength: 1000,
-            textCapitalization: TextCapitalization.sentences,
-            onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              hintText: 'Écris ce que tu penses de $_firstName…',
-              border: InputBorder.none,
-              enabledBorder: InputBorder.none,
-              focusedBorder: InputBorder.none,
-              filled: false,
-              counterText: '',
-            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _input,
+                  minLines: 2,
+                  maxLines: 6,
+                  maxLength: 1000,
+                  textCapitalization: TextCapitalization.sentences,
+                  // Entrée publie l'avis (au lieu d'aller à la ligne)
+                  textInputAction: TextInputAction.send,
+                  onSubmitted: (_) => _publish(),
+                  onEditingComplete: () {}, // garde le champ actif
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
+                    hintText: 'Écris ce que tu penses de $_firstName…',
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    filled: false,
+                    counterText: '',
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: _sending
+                    ? const SizedBox(
+                        width: 40,
+                        height: 40,
+                        child: Padding(
+                          padding: EdgeInsets.all(10),
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      )
+                    : RoundGradientButton(
+                        icon: Icons.send_rounded,
+                        tooltip: 'Publier',
+                        onPressed: _publish,
+                        size: 40,
+                      ),
+              ),
+            ],
           ),
           if (preview != null)
             Padding(
@@ -305,25 +338,6 @@ class _ProfileNotesSectionState extends State<ProfileNotesSection> {
                 onPressed: _sending ? null : _pick,
                 icon: const Icon(Icons.add_photo_alternate_rounded),
                 label: Text(preview == null ? 'Photo' : 'Changer'),
-              ),
-              const Spacer(),
-              FilledButton.icon(
-                style: FilledButton.styleFrom(backgroundColor: Brand.violet),
-                onPressed:
-                    _sending || (_input.text.trim().isEmpty && _photo == null)
-                    ? null
-                    : _publish,
-                icon: _sending
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Icon(Icons.send_rounded, size: 18),
-                label: const Text('Publier anonymement'),
               ),
             ],
           ),

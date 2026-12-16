@@ -49,7 +49,7 @@ class _UserPageState extends State<UserPage> {
       final results = await Future.wait<dynamic>([
         _db
             .from('profiles')
-            .select('display_name, bio, interests, avatar_path')
+            .select('display_name, username, bio, interests, avatar_path')
             .eq('id', widget.userId)
             .maybeSingle(),
         _db
@@ -155,11 +155,21 @@ class _UserPageState extends State<UserPage> {
           textAlign: TextAlign.center,
           style: text.headlineSmall,
         ),
+        if (p['username'] != null)
+          Text(
+            '@${p['username']}',
+            textAlign: TextAlign.center,
+            style: text.bodyMedium?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
         if (_follow != null) ...[
           const SizedBox(height: 14),
           FollowStats(
             followers: _follow!.followers,
             following: _follow!.following,
+            userId: widget.userId,
+            name: name,
           ),
         ],
         if (bio.isNotEmpty) ...[
