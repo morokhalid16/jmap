@@ -243,3 +243,466 @@ create policy "je supprime un commentaire" on public.activity_comments
     or exists (select 1 from public.activities a
                where a.id = activity_comments.activity_id and a.host_id = auth.uid())
   );
+
+-- Notifications : l'organisateur est prévenu quand quelqu'un aime, commente ou rejoint son activité.
+--
+-- Les notifications sont créées par des triggers côté base : un membre ne peut pas
+-- en fabriquer pour quelqu'un d'autre.
+
+create table public.notifications (
+  id bigint generated always as identity primary key,
+  user_id uuid not null references public.profiles(id) on delete cascade,   -- destinataire
+  actor_id uuid not null references public.profiles(id) on delete cascade,  -- auteur de l'action
+  activity_id uuid not null references public.activities(id) on delete cascade,
+  type text not null check (type in ('like', 'comment', 'join')),
+  comment_id bigint references public.activity_comments(id) on delete cascade,
+  read_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index on public.notifications (user_id, created_at desc);
+
+alter table public.notifications enable row level security;
+
+create policy "je vois mes notifications" on public.notifications
+  for select to authenticated using (user_id = auth.uid());
+create policy "je marque mes notifications comme lues" on public.notifications
+  for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy "je supprime mes notifications" on public.notifications
+  for delete to authenticated using (user_id = auth.uid());
+-- Seule la colonne read_at est modifiable par l'utilisateur.
+revoke update on public.notifications from authenticated, anon;
+grant update (read_at) on public.notifications to authenticated;
+
+-- Crée la notification pour l'organisateur (sauf s'il agit lui-même ou a bloqué l'auteur).
+create function public.notify_host() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  host uuid;
+  kind text := tg_argv[0];
+begin
+  select host_id into host from activities where id = new.activity_id;
+  if host is null or host = new.user_id then
+    return new;
+  end if;
+  if exists (select 1 from blocks where blocker_id = host and blocked_id = new.user_id) then
+    return new;
+  end if;
+  insert into notifications (user_id, actor_id, activity_id, type, comment_id)
+  values (
+    host, new.user_id, new.activity_id, kind,
+    case when kind = 'comment' then (to_jsonb(new)->>'id')::bigint end
+  );
+  return new;
+end $$;
+
+-- Retire la notification quand l'action est annulée (je n'aime plus, je quitte).
+create function public.unnotify_host() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  delete from notifications
+  where type = tg_argv[0] and actor_id = old.user_id and activity_id = old.activity_id;
+  return old;
+end $$;
+
+create trigger notify_like after insert on public.activity_likes
+  for each row execute function public.notify_host('like');
+create trigger unnotify_like after delete on public.activity_likes
+  for each row execute function public.unnotify_host('like');
+
+create trigger notify_comment after insert on public.activity_comments
+  for each row execute function public.notify_host('comment');
+-- (un commentaire supprimé supprime sa notification grâce à « on delete cascade »)
+
+create trigger notify_join after insert on public.participants
+  for each row execute function public.notify_host('join');
+create trigger unnotify_join after delete on public.participants
+  for each row execute function public.unnotify_host('join');
+
+-- Temps réel : la pastille de la cloche se met à jour sans recharger.
+alter publication supabase_realtime add table public.notifications;
+
+-- Messages privés entre membres
+--
+-- Règles : on ne peut pas s'écrire à soi-même, ni écrire à quelqu'un qu'on a bloqué
+-- ou qui nous a bloqué. Les messages ne sont pas supprimables par les membres
+-- (ils restent disponibles pour la modération en cas de signalement).
+
+create table public.direct_messages (
+  id bigint generated always as identity primary key,
+  sender_id uuid not null references public.profiles(id) on delete cascade,
+  recipient_id uuid not null references public.profiles(id) on delete cascade,
+  body text not null check (char_length(body) between 1 and 1000),
+  read_at timestamptz,
+  created_at timestamptz not null default now(),
+  check (sender_id <> recipient_id)
+);
+create index on public.direct_messages (sender_id, recipient_id, created_at);
+create index on public.direct_messages (recipient_id, read_at);
+
+alter table public.direct_messages enable row level security;
+
+create policy "je lis mes messages privés" on public.direct_messages
+  for select to authenticated
+  using (sender_id = auth.uid() or recipient_id = auth.uid());
+
+create policy "j'envoie un message privé" on public.direct_messages
+  for insert to authenticated with check (
+    sender_id = auth.uid()
+    and not exists (
+      select 1 from public.blocks b
+      where (b.blocker_id = recipient_id and b.blocked_id = auth.uid())
+         or (b.blocker_id = auth.uid() and b.blocked_id = recipient_id)
+    )
+  );
+
+-- Le destinataire marque comme lu (seule la colonne read_at est modifiable).
+create policy "je marque mes messages reçus comme lus" on public.direct_messages
+  for update to authenticated
+  using (recipient_id = auth.uid()) with check (recipient_id = auth.uid());
+revoke update on public.direct_messages from authenticated, anon;
+grant update (read_at) on public.direct_messages to authenticated;
+
+-- Boîte de réception : dernière ligne de chaque conversation + nombre de non-lus.
+-- « security invoker » : les règles ci-dessus s'appliquent (on ne voit que ses messages).
+create function public.my_conversations()
+returns table (
+  peer_id uuid,
+  last_body text,
+  last_at timestamptz,
+  last_from_me boolean,
+  unread bigint
+)
+language sql stable security invoker set search_path = public as $$
+  with mine as (
+    select
+      case when sender_id = auth.uid() then recipient_id else sender_id end as peer,
+      body, created_at, sender_id = auth.uid() as from_me, read_at, recipient_id
+    from direct_messages
+    where sender_id = auth.uid() or recipient_id = auth.uid()
+  )
+  select distinct on (peer)
+    peer, body, created_at, from_me,
+    (select count(*) from mine m2
+     where m2.peer = mine.peer and m2.recipient_id = auth.uid() and m2.read_at is null)
+  from mine
+  order by peer, created_at desc;
+$$;
+revoke all on function public.my_conversations() from public, anon;
+grant execute on function public.my_conversations() to authenticated;
+
+-- Temps réel : nouveaux messages et pastille des non-lus sans recharger.
+alter publication supabase_realtime add table public.direct_messages;
+
+-- Abonnements et stories
+
+-- ===================== Abonnements =====================
+
+create table public.follows (
+  follower_id uuid references public.profiles(id) on delete cascade,
+  followed_id uuid references public.profiles(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (follower_id, followed_id),
+  check (follower_id <> followed_id)
+);
+create index on public.follows (followed_id);
+
+alter table public.follows enable row level security;
+
+create policy "abonnements lisibles par les connectés" on public.follows
+  for select to authenticated using (true);
+create policy "je suis un membre" on public.follows
+  for insert to authenticated with check (
+    follower_id = auth.uid()
+    and not exists (
+      select 1 from public.blocks b
+      where (b.blocker_id = followed_id and b.blocked_id = auth.uid())
+         or (b.blocker_id = auth.uid() and b.blocked_id = followed_id)
+    )
+  );
+create policy "je ne suis plus un membre" on public.follows
+  for delete to authenticated using (follower_id = auth.uid());
+
+-- Bloquer quelqu'un supprime les abonnements dans les deux sens.
+create function public.unfollow_on_block() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  delete from follows
+  where (follower_id = new.blocker_id and followed_id = new.blocked_id)
+     or (follower_id = new.blocked_id and followed_id = new.blocker_id);
+  return new;
+end $$;
+create trigger unfollow_on_block after insert on public.blocks
+  for each row execute function public.unfollow_on_block();
+
+-- Notifications « X te suit » et « X a publié une activité » (pour ses abonnés).
+alter table public.notifications alter column activity_id drop not null;
+alter table public.notifications drop constraint notifications_type_check;
+alter table public.notifications add constraint notifications_type_check
+  check (type in ('like', 'comment', 'join', 'follow', 'new_activity'));
+
+create function public.notify_follow() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into notifications (user_id, actor_id, type)
+  values (new.followed_id, new.follower_id, 'follow');
+  return new;
+end $$;
+create trigger notify_follow after insert on public.follows
+  for each row execute function public.notify_follow();
+
+create function public.unnotify_follow() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  delete from notifications
+  where type = 'follow' and user_id = old.followed_id and actor_id = old.follower_id;
+  return old;
+end $$;
+create trigger unnotify_follow after delete on public.follows
+  for each row execute function public.unnotify_follow();
+
+create function public.notify_followers_new_activity() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into notifications (user_id, actor_id, activity_id, type)
+  select f.follower_id, new.host_id, new.id, 'new_activity'
+  from follows f
+  where f.followed_id = new.host_id;
+  return new;
+end $$;
+create trigger notify_followers_new_activity after insert on public.activities
+  for each row execute function public.notify_followers_new_activity();
+
+-- ===================== Stories =====================
+
+create table public.stories (
+  id bigint generated always as identity primary key,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  photo_path text not null
+    check (photo_path like user_id::text || '/%' and photo_path not like '%..%'),
+  caption text not null default '' check (char_length(caption) <= 200),
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null default now() + interval '24 hours'
+);
+create index on public.stories (expires_at);
+create index on public.stories (user_id, created_at);
+
+-- La durée de vie est fixée par la base (impossible de publier une story « éternelle »).
+create function public.story_lifetime() returns trigger
+language plpgsql as $$
+begin
+  new.created_at := now();
+  new.expires_at := now() + interval '24 hours';
+  return new;
+end $$;
+create trigger story_lifetime before insert on public.stories
+  for each row execute function public.story_lifetime();
+
+alter table public.stories enable row level security;
+
+-- Visibles 24 h, sauf pour un membre bloqué par l'auteur ; l'auteur voit toujours les siennes.
+create policy "stories visibles" on public.stories
+  for select to authenticated using (
+    user_id = auth.uid()
+    or (
+      expires_at > now()
+      and not exists (select 1 from public.blocks b
+                      where b.blocker_id = stories.user_id and b.blocked_id = auth.uid())
+    )
+  );
+create policy "je publie une story" on public.stories
+  for insert to authenticated with check (user_id = auth.uid());
+create policy "je supprime ma story" on public.stories
+  for delete to authenticated using (user_id = auth.uid());
+
+-- Qui a vu quelle story (pour « Vu par N » et l'anneau grisé).
+create table public.story_views (
+  story_id bigint references public.stories(id) on delete cascade,
+  viewer_id uuid references public.profiles(id) on delete cascade,
+  viewed_at timestamptz not null default now(),
+  primary key (story_id, viewer_id)
+);
+
+alter table public.story_views enable row level security;
+
+create policy "je vois mes vues et les vues de mes stories" on public.story_views
+  for select to authenticated using (
+    viewer_id = auth.uid()
+    or exists (select 1 from public.stories s
+               where s.id = story_views.story_id and s.user_id = auth.uid())
+  );
+create policy "j'enregistre ma vue" on public.story_views
+  for insert to authenticated with check (viewer_id = auth.uid());
+
+-- Messages vocaux (messages privés et commentaires)
+--
+-- Les fichiers audio sont dans un bucket PRIVÉ : on ne peut les écouter qu'avec un lien
+-- temporaire, que Supabase ne délivre qu'aux personnes autorisées (les deux membres
+-- d'une conversation privée ; tous les membres connectés pour un commentaire).
+
+-- Messages privés : texte OU vocal (2 minutes max)
+alter table public.direct_messages
+  add column audio_path text
+    check (audio_path is null or (audio_path like sender_id::text || '/%' and audio_path not like '%..%')),
+  add column audio_seconds int check (audio_seconds is null or audio_seconds between 1 and 120);
+alter table public.direct_messages drop constraint direct_messages_body_check;
+alter table public.direct_messages add constraint direct_messages_body_check check (
+  char_length(body) <= 1000 and (audio_path is not null or char_length(body) >= 1)
+);
+
+-- Commentaires : texte OU vocal
+alter table public.activity_comments
+  add column audio_path text
+    check (audio_path is null or (audio_path like user_id::text || '/%' and audio_path not like '%..%')),
+  add column audio_seconds int check (audio_seconds is null or audio_seconds between 1 and 120);
+alter table public.activity_comments drop constraint activity_comments_body_check;
+alter table public.activity_comments add constraint activity_comments_body_check check (
+  char_length(body) <= 500 and (audio_path is not null or char_length(body) >= 1)
+);
+
+-- Bucket privé, 5 Mo max, formats audio des navigateurs et des téléphones
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('audio', 'audio', false, 5242880,
+        array['audio/mp4', 'audio/aac', 'audio/m4a', 'audio/x-m4a', 'audio/webm', 'audio/ogg', 'audio/mpeg', 'audio/wav'])
+on conflict (id) do nothing;
+
+-- Écouter : l'auteur, ou quelqu'un qui a le droit de voir le message / commentaire
+create policy "audio : écoute autorisée" on storage.objects
+  for select to authenticated using (
+    bucket_id = 'audio' and (
+      (storage.foldername(name))[1] = auth.uid()::text
+      or exists (select 1 from public.direct_messages m
+                 where m.audio_path = storage.objects.name
+                   and (m.sender_id = auth.uid() or m.recipient_id = auth.uid()))
+      or exists (select 1 from public.activity_comments c
+                 where c.audio_path = storage.objects.name)
+    )
+  );
+create policy "audio : j'ajoute dans mon dossier" on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'audio' and (storage.foldername(name))[1] = auth.uid()::text);
+create policy "audio : je supprime dans mon dossier" on storage.objects
+  for delete to authenticated
+  using (bucket_id = 'audio' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- Temps réel pour les stories : le bandeau se met à jour dès qu'une story est publiée.
+do $$ begin
+  if not exists (select 1 from pg_publication_tables
+                 where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'stories') then
+    alter publication supabase_realtime add table public.stories;
+  end if;
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- « Tu penses quoi de … ? » : avis anonymes sur les profils.
+--
+-- Anonyme pour les membres, pas pour la modération : l'auteur est enregistré
+-- (author_id) mais n'est jamais renvoyé à l'app. Personne ne lit la table
+-- directement : la lecture passe par profile_notes_for(), qui ne renvoie pas l'auteur.
+
+create table public.profile_notes (
+  id bigint generated always as identity primary key,
+  profile_id uuid not null references public.profiles(id) on delete cascade,
+  author_id uuid not null default auth.uid() references public.profiles(id) on delete cascade,
+  body text not null default '' check (char_length(body) <= 1000),
+  -- Photo dans le bucket « notes », sous anon/ : le chemin ne contient pas l'auteur.
+  photo_path text check (photo_path is null or (photo_path like 'anon/%' and photo_path not like '%..%')),
+  created_at timestamptz not null default now(),
+  check (char_length(btrim(body)) > 0 or photo_path is not null),
+  check (author_id <> profile_id)
+);
+create index on public.profile_notes (profile_id, created_at desc);
+create index on public.profile_notes (author_id, created_at desc);
+
+alter table public.profile_notes enable row level security;
+
+-- Anti-spam : 10 avis par heure maximum par auteur.
+create function public.profile_note_quota_ok() returns boolean
+language sql stable security definer set search_path = public as $$
+  select count(*) < 10 from profile_notes
+  where author_id = auth.uid() and created_at > now() - interval '1 hour';
+$$;
+
+-- Écrire : pas sur son propre profil, pas entre membres qui se sont bloqués.
+create policy "j'écris un avis anonyme" on public.profile_notes
+  for insert to authenticated with check (
+    author_id = auth.uid()
+    and profile_id <> auth.uid()
+    and public.profile_note_quota_ok()
+    and not exists (select 1 from public.blocks b
+                    where (b.blocker_id = profile_id and b.blocked_id = auth.uid())
+                       or (b.blocker_id = auth.uid() and b.blocked_id = profile_id))
+  );
+-- Aucune règle « select » : la table n'est pas lisible directement.
+
+-- Lire les avis d'un profil, sans l'auteur.
+create function public.profile_notes_for(p_profile uuid)
+returns table (id bigint, body text, photo_path text, created_at timestamptz,
+               mine boolean, can_delete boolean)
+language sql stable security definer set search_path = public as $$
+  select n.id, n.body, n.photo_path, n.created_at,
+         n.author_id = auth.uid(),
+         n.author_id = auth.uid() or n.profile_id = auth.uid()
+  from profile_notes n
+  where auth.uid() is not null and n.profile_id = p_profile
+  order by n.created_at desc
+  limit 200;
+$$;
+revoke execute on function public.profile_notes_for(uuid) from public, anon;
+grant execute on function public.profile_notes_for(uuid) to authenticated;
+
+-- Supprimer : le propriétaire du profil, ou l'auteur. Renvoie le chemin de la photo
+-- pour que l'app l'efface du stockage.
+create function public.delete_profile_note(p_id bigint) returns text
+language plpgsql security definer set search_path = public as $$
+declare v_photo text;
+begin
+  delete from profile_notes
+  where id = p_id and (profile_id = auth.uid() or author_id = auth.uid())
+  returning photo_path into v_photo;
+  if not found then raise exception 'Avis introuvable'; end if;
+  return v_photo;
+end $$;
+revoke execute on function public.delete_profile_note(bigint) from public, anon;
+grant execute on function public.delete_profile_note(bigint) to authenticated;
+
+-- Photos des avis : bucket public « notes », fichiers anonymes sous anon/.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('notes', 'notes', true, 5242880, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do nothing;
+
+create policy "notes : j'ajoute une photo" on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'notes' and (storage.foldername(name))[1] = 'anon');
+create policy "notes : je vois mes fichiers" on storage.objects
+  for select to authenticated
+  using (bucket_id = 'notes' and owner_id = auth.uid()::text);
+-- Suppression : par l'auteur du fichier, ou de toute photo qui n'est plus
+-- rattachée à un avis (après suppression par le propriétaire du profil).
+create policy "notes : je supprime" on storage.objects
+  for delete to authenticated
+  using (bucket_id = 'notes' and (
+    owner_id = auth.uid()::text
+    or not exists (select 1 from public.profile_notes n where n.photo_path = storage.objects.name)
+  ));
+
+-- Signalement d'un avis (la modération retrouve l'auteur avec cet identifiant).
+alter table public.reports
+  add column profile_note_id bigint references public.profile_notes(id) on delete set null;
+
+-- Notification « Quelqu'un a écrit sur ton profil » (sans auteur).
+alter table public.notifications alter column actor_id drop not null;
+alter table public.notifications
+  add column profile_note_id bigint references public.profile_notes(id) on delete cascade;
+alter table public.notifications drop constraint notifications_type_check;
+alter table public.notifications add constraint notifications_type_check
+  check (type in ('like', 'comment', 'join', 'follow', 'new_activity', 'profile_note'));
+
+create function public.notify_profile_note() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into notifications (user_id, actor_id, type, profile_note_id)
+  values (new.profile_id, null, 'profile_note', new.id);
+  return new;
+end $$;
+create trigger notify_profile_note after insert on public.profile_notes
+  for each row execute function public.notify_profile_note();

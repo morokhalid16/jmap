@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../theme.dart';
+import '../widgets/chat_bubble.dart';
 import '../widgets/report_dialog.dart';
 import 'user_page.dart';
 
@@ -193,7 +193,7 @@ class _ChatPageState extends State<ChatPage> {
                           author != _me &&
                           (i == msgs.length - 1 ||
                               msgs[i + 1]['user_id'] != author);
-                      return _Bubble(
+                      return ChatBubble(
                         body: m['body'] as String,
                         at: DateTime.parse(m['created_at'] as String).toLocal(),
                         mine: author == _me,
@@ -226,6 +226,10 @@ class _ChatPageState extends State<ChatPage> {
                         border: InputBorder.none,
                       ),
                       onSubmitted: (_) => _send(),
+                      // Entrée envoie le message (au lieu d'aller à la ligne)
+                      textInputAction: TextInputAction.send,
+                      onEditingComplete:
+                          () {}, // garde le champ actif après l'envoi
                     ),
                   ),
                   IconButton(
@@ -238,84 +242,6 @@ class _ChatPageState extends State<ChatPage> {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _Bubble extends StatelessWidget {
-  const _Bubble({
-    required this.body,
-    required this.at,
-    required this.mine,
-    this.name,
-    this.onLongPress,
-  });
-
-  final String body;
-  final DateTime at;
-  final bool mine;
-  final String? name;
-  final VoidCallback? onLongPress;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
-    return Align(
-      alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-      child: Column(
-        crossAxisAlignment: mine
-            ? CrossAxisAlignment.end
-            : CrossAxisAlignment.start,
-        children: [
-          if (name != null)
-            Padding(
-              padding: const EdgeInsets.only(left: 8, top: 8, bottom: 2),
-              child: Text(name!, style: text.labelSmall),
-            ),
-          GestureDetector(
-            onLongPress: onLongPress,
-            child: Container(
-              constraints: BoxConstraints(
-                maxWidth: MediaQuery.of(context).size.width * 0.75,
-              ),
-              margin: const EdgeInsets.symmetric(vertical: 2),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                gradient: mine ? Brand.gradient : null,
-                color: mine ? null : colors.surfaceContainerLow,
-                border: mine ? null : Border.all(color: colors.outlineVariant),
-                // Coin « pointe » du côté de l'auteur
-                borderRadius: BorderRadius.only(
-                  topLeft: const Radius.circular(20),
-                  topRight: const Radius.circular(20),
-                  bottomLeft: Radius.circular(mine ? 20 : 6),
-                  bottomRight: Radius.circular(mine ? 6 : 20),
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    body,
-                    style: TextStyle(
-                      color: mine ? colors.onPrimary : colors.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '${at.hour}h${at.minute.toString().padLeft(2, '0')}',
-                    style: text.labelSmall?.copyWith(
-                      color: (mine ? colors.onPrimary : colors.onSurface)
-                          .withValues(alpha: 0.7),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }

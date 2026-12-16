@@ -2,8 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../services/photos.dart';
+import '../widgets/profile_notes.dart';
 import '../widgets/avatar.dart';
+import '../widgets/follow.dart';
 import '../widgets/ui.dart';
+import '../widgets/user_activities.dart';
+import '../widgets/voice.dart';
 import 'legal_page.dart';
 
 /// Mon profil : prénom, bio, centres d'intérêt, membres bloqués,
@@ -24,6 +28,7 @@ class _ProfilePageState extends State<ProfilePage> {
   final _interest = TextEditingController();
   List<String> _interests = [];
   String? _avatar;
+  ({int followers, int following, bool iFollow})? _follow;
   bool _uploading = false;
   List<Map<String, dynamic>> _blocked = [];
   bool _loading = true;
@@ -35,6 +40,10 @@ class _ProfilePageState extends State<ProfilePage> {
   void initState() {
     super.initState();
     _load();
+    loadFollowInfo(_me).then(
+      (f) => mounted ? setState(() => _follow = f) : null,
+      onError: (_) {},
+    );
   }
 
   @override
@@ -194,6 +203,8 @@ class _ProfilePageState extends State<ProfilePage> {
     try {
       // Les photos sont dans le stockage, pas dans la base : on les efface d'abord.
       await deleteAllMyPhotos();
+      await deleteAllMyNotePhotos();
+      await deleteAllMyAudio();
       await _db.rpc('delete_my_account');
     } catch (_) {
       _toast('La suppression a échoué. Réessaie.');
@@ -234,6 +245,14 @@ class _ProfilePageState extends State<ProfilePage> {
                       child: const Text('Retirer la photo'),
                     ),
                   ),
+                if (_follow != null) ...[
+                  const SizedBox(height: 8),
+                  FollowStats(
+                    followers: _follow!.followers,
+                    following: _follow!.following,
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 Text(
                   _db.auth.currentUser?.email ?? '',
                   textAlign: TextAlign.center,
@@ -291,6 +310,10 @@ class _ProfilePageState extends State<ProfilePage> {
                   loading: _busy,
                   onPressed: _save,
                 ),
+                const SizedBox(height: 32),
+                ProfileNotesSection(profileId: _me, displayName: _name.text),
+                const SizedBox(height: 32),
+                UserActivities(userId: _me, includeJoined: true),
                 const SizedBox(height: 32),
                 Text('Membres bloqués', style: text.titleMedium),
                 const SizedBox(height: 8),

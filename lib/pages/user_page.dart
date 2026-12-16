@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../widgets/profile_notes.dart';
 import '../widgets/avatar.dart';
+import '../widgets/follow.dart';
 import '../widgets/report_dialog.dart';
+import '../widgets/user_activities.dart';
+import 'messages_page.dart';
 
 /// Profil d'un autre membre : bio, centres d'intérêt, bloquer / signaler.
 /// Renvoie `true` si le blocage a changé.
@@ -22,6 +26,7 @@ class _UserPageState extends State<UserPage> {
   bool _loading = true;
   bool _busy = false;
   bool _changed = false;
+  ({int followers, int following, bool iFollow})? _follow;
 
   String get _me => _db.auth.currentUser!.id;
 
@@ -29,6 +34,14 @@ class _UserPageState extends State<UserPage> {
   void initState() {
     super.initState();
     _load();
+    _loadFollow();
+  }
+
+  Future<void> _loadFollow() async {
+    try {
+      final f = await loadFollowInfo(widget.userId);
+      if (mounted) setState(() => _follow = f);
+    } catch (_) {}
   }
 
   Future<void> _load() async {
@@ -95,6 +108,7 @@ class _UserPageState extends State<UserPage> {
       }
       _changed = true;
       if (mounted) setState(() => _blocked = !_blocked);
+      _loadFollow(); // bloquer retire les abonnements
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -134,13 +148,20 @@ class _UserPageState extends State<UserPage> {
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
-        ProfileHeader(path: p['avatar_path'] as String?),
+        ProfileHeader(path: p['avatar_path'] as String?, userId: widget.userId),
         const SizedBox(height: 16),
         Text(
           name.isEmpty ? 'Membre' : name,
           textAlign: TextAlign.center,
           style: text.headlineSmall,
         ),
+        if (_follow != null) ...[
+          const SizedBox(height: 14),
+          FollowStats(
+            followers: _follow!.followers,
+            following: _follow!.following,
+          ),
+        ],
         if (bio.isNotEmpty) ...[
           const SizedBox(height: 16),
           Text(bio, textAlign: TextAlign.center),
@@ -154,6 +175,45 @@ class _UserPageState extends State<UserPage> {
             children: [for (final i in interests) Chip(label: Text(i))],
           ),
         ],
+        if (widget.userId != _me && !_blocked) ...[
+          const SizedBox(height: 20),
+          Row(
+            children: [
+              if (_follow != null) ...[
+                Expanded(
+                  child: FollowButton(
+                    userId: widget.userId,
+                    following: _follow!.iFollow,
+                    onChanged: (f) => setState(() {
+                      final cur = _follow!;
+                      _follow = (
+                        followers: cur.followers + (f ? 1 : -1),
+                        following: cur.following,
+                        iFollow: f,
+                      );
+                    }),
+                  ),
+                ),
+                const SizedBox(width: 12),
+              ],
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => openConversation(context, widget.userId),
+                  icon: const Icon(Icons.chat_bubble_outline_rounded, size: 18),
+                  label: const Text('Message'),
+                ),
+              ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 28),
+        ProfileNotesSection(
+          profileId: widget.userId,
+          displayName: name,
+          canWrite: !_blocked,
+        ),
+        const SizedBox(height: 28),
+        UserActivities(userId: widget.userId),
         if (widget.userId != _me) ...[
           const SizedBox(height: 32),
           OutlinedButton.icon(

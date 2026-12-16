@@ -9,6 +9,7 @@ if grep -q REMPLACE_MOI env.json; then
   exit 1
 fi
 
+rm -rf .dart_tool/flutter_build  # évite un cache périmé (plugins web manquants)
 flutter build web --release --dart-define-from-file=env.json
 npx --yes wrangler@4 deploy
 echo "En ligne : https://jmap.pdfgratuit.com"

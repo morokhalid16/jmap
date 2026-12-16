@@ -41,6 +41,19 @@ select id, user_id, body, created_at from public.activity_comments
 where activity_id = '<activity_id>' and body ilike '%<extrait>%';
 delete from public.activity_comments where id = <id_du_commentaire>;
 
+-- Lire une conversation privée signalée (entre deux membres)
+select sender_id, body, created_at from public.direct_messages
+where (sender_id = '<user_a>' and recipient_id = '<user_b>')
+   or (sender_id = '<user_b>' and recipient_id = '<user_a>')
+order by created_at;
+-- Supprimer un message privé
+delete from public.direct_messages where id = <id_du_message>;
+
+-- Supprimer une story (et sa photo : Storage > photos > dossier du membre)
+select id, user_id, photo_path, caption, created_at from public.stories
+where user_id = '<user_id>' order by created_at desc;
+delete from public.stories where id = <id_de_la_story>;
+
 -- Supprimer une activité (participants et discussion partent avec)
 delete from public.activities where id = '<activity_id>';
 
@@ -53,3 +66,20 @@ update auth.users set banned_until = null where id = '<user_id>';
 Note : un membre suspendu reste connecté tant que sa session en cours n'a pas expiré (1 h par défaut).
 Pour une exclusion immédiate et définitive, supprime son compte :
 *Authentication > Users > … > Delete user* (son profil, ses activités et ses messages sont supprimés).
+
+## Avis anonymes (« Tu penses quoi de … ? »)
+
+Les membres ne voient jamais l'auteur d'un avis, mais il est enregistré pour la modération.
+Un avis signalé apparaît dans `reports` avec `profile_note_id`.
+
+```sql
+-- Retrouver l'auteur d'un avis signalé
+select n.id, n.body, n.photo_path, n.created_at,
+       p.display_name as auteur, n.author_id, n.profile_id
+from public.profile_notes n join public.profiles p on p.id = n.author_id
+where n.id = <id_de_l_avis>;
+
+-- Supprimer un avis (la photo reste dans le bucket « notes » : la supprimer
+-- ensuite dans Storage > notes > anon/)
+delete from public.profile_notes where id = <id_de_l_avis>;
+```

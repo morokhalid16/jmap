@@ -5,6 +5,7 @@ import '../pages/user_page.dart';
 import 'avatar.dart';
 import 'report_dialog.dart';
 import 'ui.dart';
+import 'voice.dart';
 
 /// Commentaires publics d'une activité : liste + champ pour écrire.
 /// Appui long sur un commentaire : voir le profil, signaler ou supprimer.
@@ -32,11 +33,9 @@ class _CommentsSectionState extends State<CommentsSection> {
   static const _pageSize = 20;
 
   final _db = Supabase.instance.client;
-  final _input = TextEditingController();
   List<Map<String, dynamic>> _comments = [];
   Set<String> _blocked = {};
   bool _loading = true;
-  bool _sending = false;
   bool _showAll = false;
 
   String get _me => _db.auth.currentUser!.id;
@@ -49,7 +48,6 @@ class _CommentsSectionState extends State<CommentsSection> {
 
   @override
   void dispose() {
-    _input.dispose();
     super.dispose();
   }
 
@@ -59,7 +57,7 @@ class _CommentsSectionState extends State<CommentsSection> {
         _db
             .from('activity_comments')
             .select(
-              'id, user_id, body, created_at, profiles(display_name, avatar_path)',
+              'id, user_id, body, audio_path, audio_seconds, created_at, profiles(display_name, avatar_path)',
             )
             .eq('activity_id', widget.activityId)
             .order('created_at')
@@ -82,24 +80,24 @@ class _CommentsSectionState extends State<CommentsSection> {
     }
   }
 
-  Future<void> _send() async {
-    final body = _input.text.trim();
-    if (body.isEmpty || _sending) return;
-    setState(() => _sending = true);
+  /// Publie un commentaire texte ou vocal. Renvoie true si réussi.
+  Future<bool> _send({String body = '', String? audio, int? seconds}) async {
     try {
       await _db.from('activity_comments').insert({
         'activity_id': widget.activityId,
         'user_id': _me,
         'body': body,
+        'audio_path': audio,
+        'audio_seconds': seconds,
       });
-      _input.clear();
       FocusManager.instance.primaryFocus?.unfocus();
       _showAll = true;
       await _load();
-    } catch (_) {
+      return true;
+    } catch (e) {
+      debugPrint('Commentaire : $e');
       _toast('Commentaire non envoyé. Réessaie.');
-    } finally {
-      if (mounted) setState(() => _sending = false);
+      return false;
     }
   }
 
@@ -153,7 +151,9 @@ class _CommentsSectionState extends State<CommentsSection> {
           context,
           userId: author,
           activityId: widget.activityId,
-          quote: c['body'] as String,
+          quote: (c['body'] as String).isEmpty
+              ? 'Commentaire vocal : ${c['audio_path']}'
+              : c['body'] as String,
         );
       case 'delete':
         try {
@@ -217,49 +217,13 @@ class _CommentsSectionState extends State<CommentsSection> {
             ),
         ],
         const SizedBox(height: 12),
-        // Champ de saisie
-        Container(
-          padding: const EdgeInsets.only(left: 16, right: 6),
-          decoration: BoxDecoration(
-            color: scheme.surfaceContainerLow,
-            borderRadius: BorderRadius.circular(100),
-            border: Border.all(color: scheme.outlineVariant),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _input,
-                  focusNode: widget.focusNode,
-                  maxLength: 500,
-                  minLines: 1,
-                  maxLines: 4,
-                  textCapitalization: TextCapitalization.sentences,
-                  onSubmitted: (_) => _send(),
-                  decoration: const InputDecoration(
-                    hintText: 'Ajouter un commentaire…',
-                    counterText: '',
-                    filled: false,
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                    contentPadding: EdgeInsets.symmetric(vertical: 14),
-                  ),
-                ),
-              ),
-              IconButton(
-                tooltip: 'Publier',
-                onPressed: _sending ? null : _send,
-                icon: _sending
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Icon(Icons.send_rounded, color: scheme.primary),
-              ),
-            ],
-          ),
+        // Champ de saisie (texte, vocal, emojis)
+        MessageComposer(
+          hint: 'Ajouter un commentaire…',
+          maxLength: 500,
+          focusNode: widget.focusNode,
+          onSendText: (t) => _send(body: t),
+          onSendVoice: (path, sec) => _send(audio: path, seconds: sec),
         ),
       ],
     );
@@ -279,15 +243,6 @@ class _CommentTile extends StatelessWidget {
   final bool mine;
   final VoidCallback onLongPress;
 
-  String _ago(DateTime d) {
-    final diff = DateTime.now().difference(d);
-    if (diff.inMinutes < 1) return 'à l\'instant';
-    if (diff.inMinutes < 60) return 'il y a ${diff.inMinutes} min';
-    if (diff.inHours < 24) return 'il y a ${diff.inHours} h';
-    if (diff.inDays < 7) return 'il y a ${diff.inDays} j';
-    return '${d.day}/${d.month}/${d.year}';
-  }
-
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -305,7 +260,11 @@ class _CommentTile extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Avatar(path: p?['avatar_path'] as String?, radius: 18),
+            Avatar(
+              path: p?['avatar_path'] as String?,
+              radius: 18,
+              userId: comment['user_id'] as String,
+            ),
             const SizedBox(width: 12),
             Expanded(
               child: Container(
@@ -356,7 +315,7 @@ class _CommentTile extends StatelessWidget {
                         ],
                         const Spacer(),
                         Text(
-                          _ago(at),
+                          timeAgo(at),
                           style: text.labelSmall?.copyWith(
                             color: scheme.onSurfaceVariant,
                           ),
@@ -364,7 +323,16 @@ class _CommentTile extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 4),
-                    Text(comment['body'] as String, style: text.bodyMedium),
+                    if (comment['audio_path'] != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: VoicePlayer(
+                          path: comment['audio_path'] as String,
+                          seconds: comment['audio_seconds'] as int? ?? 0,
+                        ),
+                      ),
+                    if ((comment['body'] as String).isNotEmpty)
+                      Text(comment['body'] as String, style: text.bodyMedium),
                   ],
                 ),
               ),

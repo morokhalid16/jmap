@@ -40,6 +40,32 @@ class JmapApp extends StatelessWidget {
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
       themeMode: ThemeMode.system,
+      // Sur grand écran (web sur ordinateur), l'app tient dans une colonne centrée
+      // de la largeur d'un fil Facebook : les photos ne prennent pas tout l'écran.
+      builder: (context, child) {
+        final width = MediaQuery.sizeOf(context).width;
+        if (width <= 680) return child!;
+        final scheme = Theme.of(context).colorScheme;
+        return ColoredBox(
+          color: scheme.surfaceContainer,
+          child: Center(
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 600),
+              decoration: BoxDecoration(
+                border: Border.symmetric(
+                  vertical: BorderSide(color: scheme.outlineVariant),
+                ),
+              ),
+              child: MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(size: Size(600, MediaQuery.sizeOf(context).height)),
+                child: child!,
+              ),
+            ),
+          ),
+        );
+      },
       home: supabaseUrl.isEmpty ? const MissingConfigPage() : const AuthGate(),
     );
   }

@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../services/presence.dart';
 import '../theme.dart';
 import '../widgets/avatar.dart';
 import '../widgets/social.dart';
 import '../widgets/ui.dart';
 import 'activity_page.dart';
 import 'create_activity_page.dart';
+import 'messages_page.dart';
+import 'notifications_page.dart';
 import 'profile_page.dart';
+import 'stories.dart';
 
 enum _When { all, today, tomorrow, weekend }
 
@@ -26,15 +30,27 @@ class _HomePageState extends State<HomePage> {
   Map<String, dynamic>? _me;
   _When _when = _When.all;
   Set<String> _liked = {}; // activités que j'aime
+  Set<String> _following = {}; // membres que je suis
+  bool _onlyFollowing = false;
+  int _storiesVersion = 0; // change pour recharger le bandeau des stories
+
+  RealtimeChannel? _dmAlerts;
 
   @override
   void initState() {
     super.initState();
     _loadMe();
+    // Alerte à l'écran quand un message privé arrive
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _dmAlerts = listenForDirectMessages(context);
+      OnlineUsers.start();
+    });
   }
 
   @override
   void dispose() {
+    if (_dmAlerts != null) _db.removeChannel(_dmAlerts!);
+    OnlineUsers.stop();
     _search.dispose();
     super.dispose();
   }
@@ -71,7 +87,12 @@ class _HomePageState extends State<HomePage> {
           .from('activity_likes')
           .select('activity_id')
           .eq('user_id', _db.auth.currentUser!.id),
+      _db
+          .from('follows')
+          .select('followed_id')
+          .eq('follower_id', _db.auth.currentUser!.id),
     ]);
+    _following = {for (final f in results[3]) f['followed_id'] as String};
     final blocked = {for (final b in results[1]) b['blocked_id'] as String};
     _liked = {for (final l in results[2]) l['activity_id'] as String};
     return results[0].where((a) => !blocked.contains(a['host_id'])).toList();
@@ -79,7 +100,10 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _refresh() async {
     final f = _fetch();
-    setState(() => _future = f);
+    setState(() {
+      _future = f;
+      _storiesVersion++;
+    });
     _loadMe();
     await f;
   }
@@ -94,6 +118,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   bool _matches(Map<String, dynamic> a) {
+    if (_onlyFollowing && !_following.contains(a['host_id'])) return false;
     final q = _search.text.trim().toLowerCase();
     if (q.isNotEmpty &&
         !'${a['title']} ${a['city']} ${a['place_name']}'.toLowerCase().contains(
@@ -172,6 +197,10 @@ class _HomePageState extends State<HomePage> {
                           ],
                         ),
                       ),
+                      const InboxButton(),
+                      const SizedBox(width: 2),
+                      NotificationBell(onReturn: _refresh),
+                      const SizedBox(width: 6),
                       GestureDetector(
                         onTap: () => _open(const ProfilePage()),
                         child: Container(
@@ -195,6 +224,16 @@ class _HomePageState extends State<HomePage> {
                       ),
                     ],
                   ),
+                ),
+              ),
+            ),
+            // Stories
+            SliverPadding(
+              padding: const EdgeInsets.only(top: 16),
+              sliver: SliverToBoxAdapter(
+                child: StoriesBar(
+                  key: ValueKey(_storiesVersion),
+                  myAvatar: _me?['avatar_path'] as String?,
                 ),
               ),
             ),
@@ -230,6 +269,15 @@ class _HomePageState extends State<HomePage> {
                     vertical: 10,
                   ),
                   children: [
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: _FilterChip(
+                        label: 'Abonnements',
+                        selected: _onlyFollowing,
+                        onTap: () =>
+                            setState(() => _onlyFollowing = !_onlyFollowing),
+                      ),
+                    ),
                     for (final (w, label) in [
                       (_When.all, 'Tout'),
                       (_When.today, 'Aujourd\'hui'),
@@ -286,6 +334,13 @@ class _HomePageState extends State<HomePage> {
                               title: 'Rien de prévu pour l\'instant',
                               message:
                                   'Lance la première activité et invite du monde !',
+                            )
+                          : _onlyFollowing && _following.isEmpty
+                          ? const EmptyState(
+                              icon: Icons.person_add_alt_1_rounded,
+                              title: 'Tu ne suis personne',
+                              message:
+                                  'Ouvre le profil d\'un membre et touche « Suivre » pour voir ses activités ici.',
                             )
                           : const EmptyState(
                               icon: Icons.search_off_rounded,

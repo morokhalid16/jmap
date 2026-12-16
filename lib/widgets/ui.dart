@@ -394,3 +394,123 @@ class SectionTitle extends StatelessWidget {
     );
   }
 }
+
+/// « à l'instant », « il y a 5 min », « il y a 3 h », « il y a 2 j », puis la date.
+String timeAgo(DateTime d) {
+  final diff = DateTime.now().difference(d);
+  if (diff.inMinutes < 1) return 'à l\'instant';
+  if (diff.inMinutes < 60) return 'il y a ${diff.inMinutes} min';
+  if (diff.inHours < 24) return 'il y a ${diff.inHours} h';
+  if (diff.inDays < 7) return 'il y a ${diff.inDays} j';
+  return '${d.day}/${d.month}/${d.year}';
+}
+
+/// Icône d'en-tête (notifications, messages) toujours visible, sans fond,
+/// avec une pastille rouge et le nombre de non-lus par-dessus.
+class HeaderIconButton extends StatelessWidget {
+  const HeaderIconButton({
+    super.key,
+    required this.icon,
+    required this.count,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final int count;
+  final String tooltip;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(4),
+          child: RoundGradientButton(
+            icon: icon,
+            tooltip: tooltip,
+            onPressed: onPressed,
+          ),
+        ),
+        if (count > 0)
+          Positioned(
+            right: -2,
+            top: -2,
+            child: IgnorePointer(
+              child: Container(
+                constraints: const BoxConstraints(minWidth: 20),
+                height: 20,
+                padding: const EdgeInsets.symmetric(horizontal: 5),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFF3B30),
+                  borderRadius: BorderRadius.circular(100),
+                  border: Border.all(color: scheme.surface, width: 2),
+                ),
+                child: Text(
+                  count > 99 ? '99+' : '$count',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    height: 1,
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Bouton rond en dégradé violet → rose, icône blanche : bien visible
+/// en mode clair comme en mode sombre.
+class RoundGradientButton extends StatelessWidget {
+  const RoundGradientButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+    this.size = 44,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          gradient: Brand.gradient,
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: Brand.violet.withValues(alpha: 0.35),
+              blurRadius: 10,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          shape: const CircleBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onPressed,
+            child: Icon(icon, color: Colors.white, size: size * 0.52),
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -8,6 +8,7 @@ Future<void> showReportDialog(
   String? userId,
   String? activityId,
   String? quote,
+  int? profileNoteId,
 }) async {
   final reason = await showDialog<String>(
     context: context,
@@ -26,6 +27,7 @@ Future<void> showReportDialog(
       'reporter_id': db.auth.currentUser!.id,
       'reported_user_id': userId,
       'activity_id': activityId,
+      'profile_note_id': ?profileNoteId,
       'reason': full,
     });
     messenger.showSnackBar(

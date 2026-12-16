@@ -8,6 +8,7 @@ import '../widgets/report_dialog.dart';
 import '../widgets/social.dart';
 import '../widgets/ui.dart';
 import 'chat_page.dart';
+import 'create_activity_page.dart';
 import 'user_page.dart';
 
 /// Détail d'une activité : infos, participants, rejoindre / quitter / supprimer.
@@ -151,6 +152,22 @@ class _ActivityPageState extends State<ActivityPage> {
     }
   }
 
+  Future<void> _edit() async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => CreateActivityPage(
+          activity: _activity,
+          goingCount: _participants.length + 1,
+        ),
+      ),
+    );
+    if (saved == true) {
+      _changed = true;
+      await _load();
+      _toast('Activité mise à jour.');
+    }
+  }
+
   void _openChat() {
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -230,6 +247,12 @@ class _ActivityPageState extends State<ActivityPage> {
                 onTap: () => Navigator.of(context).maybePop(),
               ),
               actions: [
+                if (isHost)
+                  _CircleButton(
+                    icon: Icons.delete_outline_rounded,
+                    tooltip: 'Supprimer l\'activité',
+                    onTap: _busy ? () {} : _delete,
+                  ),
                 if (!isHost)
                   _CircleButton(
                     icon: Icons.flag_outlined,
@@ -244,14 +267,35 @@ class _ActivityPageState extends State<ActivityPage> {
               ],
               flexibleSpace: FlexibleSpaceBar(
                 stretchModes: const [StretchMode.zoomBackground],
-                background: Hero(
-                  tag: 'cover-${a['id']}',
-                  child: ActivityCover(
-                    id: a['id'] as String,
-                    title: a['title'] as String,
-                    photoPath: a['photo_path'] as String?,
-                    iconSize: 72,
-                  ),
+                background: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Hero(
+                      tag: 'cover-${a['id']}',
+                      child: ActivityCover(
+                        id: a['id'] as String,
+                        title: a['title'] as String,
+                        photoPath: a['photo_path'] as String?,
+                        iconSize: 72,
+                      ),
+                    ),
+                    // L'organisateur peut changer la photo directement
+                    if (isHost)
+                      Positioned(
+                        right: 16,
+                        bottom: 40,
+                        child: GestureDetector(
+                          onTap: _edit,
+                          child: InfoPill(
+                            icon: Icons.photo_camera_rounded,
+                            label: a['photo_path'] == null
+                                ? 'Ajouter une photo'
+                                : 'Changer la photo',
+                            onDark: true,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ),
@@ -349,6 +393,7 @@ class _ActivityPageState extends State<ActivityPage> {
                               Avatar(
                                 path: a['host']?['avatar_path'] as String?,
                                 radius: 24,
+                                userId: a['host_id'] as String,
                               ),
                               const SizedBox(width: 12),
                               Expanded(
@@ -418,6 +463,7 @@ class _ActivityPageState extends State<ActivityPage> {
                           ),
                           leading: Avatar(
                             path: p['profiles']?['avatar_path'] as String?,
+                            userId: p['user_id'] as String,
                           ),
                           title: Text(
                             p['user_id'] == _me ? 'Toi' : _name(p),
@@ -468,15 +514,16 @@ class _ActivityPageState extends State<ActivityPage> {
               children: [
                 if (isHost || joined) ...[
                   Expanded(
-                    child: OutlinedButton(
-                      onPressed: _busy ? null : (isHost ? _delete : _leave),
-                      style: isHost
-                          ? OutlinedButton.styleFrom(
-                              foregroundColor: scheme.error,
-                            )
-                          : null,
-                      child: Text(isHost ? 'Supprimer' : 'Quitter'),
-                    ),
+                    child: isHost
+                        ? OutlinedButton.icon(
+                            onPressed: _busy ? null : _edit,
+                            icon: const Icon(Icons.edit_rounded, size: 18),
+                            label: const Text('Modifier'),
+                          )
+                        : OutlinedButton(
+                            onPressed: _busy ? null : _leave,
+                            child: const Text('Quitter'),
+                          ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(

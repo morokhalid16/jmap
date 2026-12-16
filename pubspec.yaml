@@ -42,6 +42,9 @@ dependencies:
   google_fonts: ^8.2.1
   intl: ^0.20.2
   share_plus: ^13.3.1
+  record: ^6.2.1
+  just_audio: ^0.10.6
+  path_provider: ^2.1.6
 
 dev_dependencies:
   flutter_test:
@@ -67,6 +70,7 @@ flutter:
 
   assets:
     - assets/legal/
+    - assets/sounds/
 
   # To add assets to your application, add an assets section, like this:
   # assets:
