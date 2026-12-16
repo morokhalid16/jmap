@@ -16,7 +16,7 @@ flutter build web --release --dart-define-from-file=env.json
 # version sans changer de nom : on ajoute une empreinte au nom du fichier pour
 # qu'aucun navigateur ne garde une ancienne version (icônes invisibles).
 python3 - <<'PY'
-import hashlib, json, os
+import hashlib, json, os, shutil
 root = 'build/web/assets'
 manifest_path = os.path.join(root, 'FontManifest.json')
 manifest = json.load(open(manifest_path))
@@ -27,10 +27,12 @@ for family in manifest:
         digest = hashlib.sha256(open(path, 'rb').read()).hexdigest()[:10]
         base, ext = os.path.splitext(old)
         new = f'{base}.{digest}{ext}'
-        os.rename(path, os.path.join(root, new))
+        # Copie (pas de renommage) : un navigateur qui a gardé l'ancienne liste
+        # des polices trouve encore le fichier sous son nom d'origine.
+        shutil.copyfile(path, os.path.join(root, new))
         font['asset'] = new
 json.dump(manifest, open(manifest_path, 'w'))
-print('Polices renommées :', [f['asset'] for fam in manifest for f in fam['fonts']])
+print('Polices avec empreinte :', [f['asset'] for fam in manifest for f in fam['fonts']])
 PY
 npx --yes wrangler@4 deploy
 echo "En ligne : https://jmap.pdfgratuit.com"
