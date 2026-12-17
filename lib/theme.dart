@@ -1,17 +1,27 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-/// Identité visuelle JMAP : violet électrique → rose corail, formes très arrondies,
-/// police Plus Jakarta Sans, mode clair et sombre.
+/// Identité visuelle JMAP : design épuré (fonds neutres, une seule couleur
+/// d'accent en aplat, boutons en pilule, cartes très arrondies sans ombre),
+/// police Inter, mode clair et sombre.
 class Brand {
-  static const violet = Color(0xFF6C4DFF);
-  static const pink = Color(0xFFFF4D8D);
-  static const orange = Color(0xFFFF9F43);
+  static const violet = Color(0xFF5B45F5);
+  static const pink = Color(0xFFFF3B6B);
+  static const orange = Color(0xFFFF9500);
 
+  /// Accent principal. Gardé sous forme de « dégradé » (deux teintes presque
+  /// identiques) pour que tous les éléments qui l'utilisent restent en aplat.
   static const gradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [violet, Color(0xFFB14DFF), pink],
+    colors: [violet, Color(0xFF6A55FF)],
+  );
+
+  /// Seul vrai dégradé coloré : l'anneau des stories non vues.
+  static const storyRing = LinearGradient(
+    begin: Alignment.topRight,
+    end: Alignment.bottomLeft,
+    colors: [Color(0xFFFF9500), pink, violet],
   );
 
   /// Dégradés pour les activités sans photo (choisi selon l'identifiant).
@@ -33,7 +43,7 @@ class Brand {
     );
   }
 
-  static const radius = 20.0;
+  static const radius = 24.0;
 }
 
 ThemeData buildTheme(Brightness brightness) {
@@ -43,22 +53,28 @@ ThemeData buildTheme(Brightness brightness) {
         seedColor: Brand.violet,
         brightness: brightness,
       ).copyWith(
-        primary: dark ? const Color(0xFF9C86FF) : Brand.violet,
+        primary: dark ? const Color(0xFF8B7BFF) : Brand.violet,
         onPrimary: Colors.white,
         secondary: Brand.pink,
         tertiary: Brand.orange,
-        surface: dark ? const Color(0xFF12111A) : const Color(0xFFF7F6FC),
-        surfaceContainerLowest: dark ? const Color(0xFF0C0B12) : Colors.white,
-        surfaceContainerLow: dark ? const Color(0xFF1A1925) : Colors.white,
+        // Fonds neutres, texte quasi noir / gris (style épuré)
+        surface: dark ? Colors.black : const Color(0xFFF5F5F7),
+        onSurface: dark ? const Color(0xFFF5F5F7) : const Color(0xFF1D1D1F),
+        onSurfaceVariant: dark
+            ? const Color(0xFF98989D)
+            : const Color(0xFF6E6E73),
+        surfaceContainerLowest: dark ? Colors.black : Colors.white,
+        surfaceContainerLow: dark ? const Color(0xFF1C1C1E) : Colors.white,
         surfaceContainer: dark
-            ? const Color(0xFF1F1D2B)
-            : const Color(0xFFF0EEF8),
+            ? const Color(0xFF2C2C2E)
+            : const Color(0xFFEDEDF0),
         surfaceContainerHighest: dark
-            ? const Color(0xFF2A2839)
-            : const Color(0xFFE9E6F5),
+            ? const Color(0xFF3A3A3C)
+            : const Color(0xFFE8E8ED),
+        outline: dark ? const Color(0xFF48484A) : const Color(0xFFD2D2D7),
         outlineVariant: dark
-            ? const Color(0xFF2E2C3D)
-            : const Color(0xFFE4E1F0),
+            ? const Color(0x1FFFFFFF)
+            : const Color(0x14000000),
       );
 
   final base = ThemeData(
@@ -66,45 +82,37 @@ ThemeData buildTheme(Brightness brightness) {
     brightness: brightness,
     colorScheme: scheme,
   );
-  final text = GoogleFonts.plusJakartaSansTextTheme(base.textTheme).copyWith(
-    displaySmall: GoogleFonts.plusJakartaSans(
-      fontSize: 36,
-      fontWeight: FontWeight.w800,
-      letterSpacing: -1,
-      color: scheme.onSurface,
-    ),
-    headlineMedium: GoogleFonts.plusJakartaSans(
-      fontSize: 28,
-      fontWeight: FontWeight.w800,
-      letterSpacing: -0.6,
-      color: scheme.onSurface,
-    ),
-    headlineSmall: GoogleFonts.plusJakartaSans(
-      fontSize: 24,
-      fontWeight: FontWeight.w800,
-      letterSpacing: -0.4,
-      color: scheme.onSurface,
-    ),
-    titleLarge: GoogleFonts.plusJakartaSans(
-      fontSize: 20,
-      fontWeight: FontWeight.w700,
-      letterSpacing: -0.2,
-      color: scheme.onSurface,
-    ),
-    titleMedium: GoogleFonts.plusJakartaSans(
-      fontSize: 16,
-      fontWeight: FontWeight.w700,
-      color: scheme.onSurface,
-    ),
-  );
+  TextStyle inter(double size, FontWeight w, [double spacing = 0]) =>
+      GoogleFonts.inter(
+        fontSize: size,
+        fontWeight: w,
+        letterSpacing: spacing,
+        color: scheme.onSurface,
+      );
+  final text = GoogleFonts.interTextTheme(base.textTheme)
+      .apply(bodyColor: scheme.onSurface, displayColor: scheme.onSurface)
+      .copyWith(
+        displaySmall: inter(36, FontWeight.w700, -1.2),
+        headlineMedium: inter(30, FontWeight.w700, -0.9),
+        headlineSmall: inter(24, FontWeight.w700, -0.6),
+        titleLarge: inter(20, FontWeight.w700, -0.4),
+        titleMedium: inter(16, FontWeight.w600, -0.2),
+        titleSmall: inter(14, FontWeight.w600, -0.1),
+      );
 
+  const pill = StadiumBorder();
   final rounded = RoundedRectangleBorder(
-    borderRadius: BorderRadius.circular(16),
+    borderRadius: BorderRadius.circular(14),
   );
-  const buttonSize = Size.fromHeight(54);
-  final buttonText = GoogleFonts.plusJakartaSans(
+  const buttonSize = Size.fromHeight(52);
+  final buttonText = GoogleFonts.inter(
     fontSize: 16,
-    fontWeight: FontWeight.w700,
+    fontWeight: FontWeight.w600,
+    letterSpacing: -0.2,
+  );
+  OutlineInputBorder field(Color c, [double w = 1]) => OutlineInputBorder(
+    borderRadius: BorderRadius.circular(14),
+    borderSide: BorderSide(color: c, width: w),
   );
 
   return base.copyWith(
@@ -112,8 +120,10 @@ ThemeData buildTheme(Brightness brightness) {
     scaffoldBackgroundColor: scheme.surface,
     appBarTheme: AppBarTheme(
       backgroundColor: scheme.surface,
+      foregroundColor: scheme.onSurface,
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
+      elevation: 0,
       centerTitle: false,
       titleTextStyle: text.titleLarge,
     ),
@@ -129,67 +139,80 @@ ThemeData buildTheme(Brightness brightness) {
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: scheme.surfaceContainerLow,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(color: scheme.outlineVariant),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(color: scheme.outlineVariant),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(color: scheme.primary, width: 2),
-      ),
-      errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(color: scheme.error),
-      ),
-      focusedErrorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(color: scheme.error, width: 2),
-      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      border: field(scheme.outlineVariant),
+      enabledBorder: field(scheme.outlineVariant),
+      focusedBorder: field(scheme.primary, 1.5),
+      errorBorder: field(scheme.error),
+      focusedErrorBorder: field(scheme.error, 1.5),
       floatingLabelStyle: TextStyle(color: scheme.primary),
+      hintStyle: TextStyle(color: scheme.onSurfaceVariant),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         minimumSize: buttonSize,
-        shape: rounded,
+        shape: pill,
+        elevation: 0,
         textStyle: buttonText,
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         minimumSize: buttonSize,
-        shape: rounded,
+        shape: pill,
         textStyle: buttonText,
-        side: BorderSide(color: scheme.outlineVariant, width: 1.5),
+        foregroundColor: scheme.onSurface,
+        backgroundColor: scheme.surfaceContainerLow,
+        side: BorderSide(color: scheme.outlineVariant),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
-        textStyle: buttonText.copyWith(fontSize: 14),
-        shape: rounded,
+        textStyle: buttonText.copyWith(fontSize: 15),
+        shape: pill,
       ),
+    ),
+    iconButtonTheme: IconButtonThemeData(
+      style: IconButton.styleFrom(foregroundColor: scheme.onSurface),
     ),
     chipTheme: ChipThemeData(
       shape: const StadiumBorder(),
-      side: BorderSide.none,
-      backgroundColor: scheme.primary.withValues(alpha: 0.10),
-      labelStyle: TextStyle(color: scheme.primary, fontWeight: FontWeight.w600),
-      deleteIconColor: scheme.primary,
+      side: BorderSide(color: scheme.outlineVariant),
+      backgroundColor: scheme.surfaceContainerLow,
+      labelStyle: TextStyle(
+        color: scheme.onSurface,
+        fontWeight: FontWeight.w500,
+      ),
+      deleteIconColor: scheme.onSurfaceVariant,
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+    ),
+    tabBarTheme: TabBarThemeData(
+      labelColor: scheme.onSurface,
+      unselectedLabelColor: scheme.onSurfaceVariant,
+      indicatorColor: scheme.onSurface,
+      dividerColor: scheme.outlineVariant,
+      labelStyle: buttonText.copyWith(fontSize: 15),
+      unselectedLabelStyle: buttonText.copyWith(
+        fontSize: 15,
+        fontWeight: FontWeight.w500,
+      ),
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       shape: rounded,
-      backgroundColor: dark ? const Color(0xFF2A2839) : const Color(0xFF1C1A27),
-      contentTextStyle: const TextStyle(color: Colors.white),
+      elevation: 0,
+      backgroundColor: dark ? const Color(0xFF2C2C2E) : const Color(0xFF1D1D1F),
+      contentTextStyle: GoogleFonts.inter(color: Colors.white, fontSize: 14),
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: scheme.surfaceContainerLow,
+      elevation: 0,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: scheme.surfaceContainerLow,
+      elevation: 2,
+      shape: rounded,
     ),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: scheme.surfaceContainerLow,

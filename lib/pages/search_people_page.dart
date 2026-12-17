@@ -10,7 +10,10 @@ import 'user_page.dart';
 
 /// Retrouver un membre par son identifiant (@pseudo) ou son prénom.
 class SearchPeoplePage extends StatefulWidget {
-  const SearchPeoplePage({super.key});
+  const SearchPeoplePage({super.key, this.autofocus = true});
+
+  /// Faux dans l'onglet « Amis » (pas de clavier à l'ouverture).
+  final bool autofocus;
 
   @override
   State<SearchPeoplePage> createState() => _SearchPeoplePageState();
@@ -114,7 +117,7 @@ class _SearchPeoplePageState extends State<SearchPeoplePage> {
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
             child: TextField(
               controller: _input,
-              autofocus: true,
+              autofocus: widget.autofocus,
               autocorrect: false,
               onChanged: _onChanged,
               textInputAction: TextInputAction.search,

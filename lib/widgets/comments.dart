@@ -6,6 +6,7 @@ import 'avatar.dart';
 import 'report_dialog.dart';
 import 'ui.dart';
 import 'voice.dart';
+import 'mentions.dart';
 
 /// Commentaires publics d'une activité : liste + champ pour écrire.
 /// Appui long sur un commentaire : voir le profil, signaler ou supprimer.
@@ -332,7 +333,10 @@ class _CommentTile extends StatelessWidget {
                         ),
                       ),
                     if ((comment['body'] as String).isNotEmpty)
-                      Text(comment['body'] as String, style: text.bodyMedium),
+                      MentionText(
+                        comment['body'] as String,
+                        style: text.bodyMedium,
+                      ),
                   ],
                 ),
               ),

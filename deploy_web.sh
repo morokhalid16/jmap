@@ -34,5 +34,27 @@ for family in manifest:
 json.dump(manifest, open(manifest_path, 'w'))
 print('Polices avec empreinte :', [f['asset'] for fam in manifest for f in fam['fonts']])
 PY
+
+# Même principe pour le code de l'app : les iPhone (surtout l'app ajoutée à
+# l'écran d'accueil) gardent longtemps main.dart.js en mémoire.
+python3 - <<'PY'
+import hashlib, os, re
+root = 'build/web'
+main = os.path.join(root, 'main.dart.js')
+h = hashlib.sha256(open(main, 'rb').read()).hexdigest()[:10]
+os.rename(main, os.path.join(root, f'main.dart.{h}.js'))
+boot = os.path.join(root, 'flutter_bootstrap.js')
+code = open(boot).read()
+assert '"main.dart.js"' in code, 'flutter_bootstrap.js a changé de format'
+code = code.replace('"main.dart.js"', f'"main.dart.{h}.js"')
+open(boot, 'w').write(code)
+bh = hashlib.sha256(code.encode()).hexdigest()[:10]
+index = os.path.join(root, 'index.html')
+html = open(index).read()
+html, n = re.subn(r'src="flutter_bootstrap\.js[^"]*"', f'src="flutter_bootstrap.js?v={bh}"', html)
+assert n == 1, 'balise flutter_bootstrap.js introuvable'
+open(index, 'w').write(html)
+print(f'Code de l\'app : main.dart.{h}.js')
+PY
 npx --yes wrangler@4 deploy
 echo "En ligne : https://jmap.pdfgratuit.com"

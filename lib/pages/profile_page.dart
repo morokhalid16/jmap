@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../services/photos.dart';
+import '../services/geo.dart';
+import '../widgets/place_field.dart';
 import '../widgets/profile_notes.dart';
 import '../widgets/avatar.dart';
 import '../widgets/follow.dart';
@@ -26,6 +28,7 @@ class _ProfilePageState extends State<ProfilePage> {
   final _db = Supabase.instance.client;
   final _name = TextEditingController();
   final _username = TextEditingController();
+  final _city = TextEditingController();
   String _savedUsername = '';
   final _bio = TextEditingController();
   final _interest = TextEditingController();
@@ -53,6 +56,7 @@ class _ProfilePageState extends State<ProfilePage> {
   void dispose() {
     _name.dispose();
     _username.dispose();
+    _city.dispose();
     _bio.dispose();
     _interest.dispose();
     super.dispose();
@@ -63,7 +67,7 @@ class _ProfilePageState extends State<ProfilePage> {
       final results = await Future.wait<dynamic>([
         _db
             .from('profiles')
-            .select('display_name, username, bio, interests, avatar_path')
+            .select('display_name, username, city, bio, interests, avatar_path')
             .eq('id', _me)
             .single(),
         _db
@@ -77,6 +81,7 @@ class _ProfilePageState extends State<ProfilePage> {
         _name.text = p['display_name'] as String;
         _savedUsername = (p['username'] as String?) ?? '';
         _username.text = _savedUsername;
+        _city.text = (p['city'] as String?) ?? '';
         _bio.text = p['bio'] as String;
         _interests = List<String>.from(p['interests'] as List);
         _avatar = p['avatar_path'] as String?;
@@ -156,6 +161,7 @@ class _ProfilePageState extends State<ProfilePage> {
           .update({
             'display_name': _name.text.trim(),
             'username': username,
+            'city': _city.text.trim(),
             'bio': _bio.text.trim(),
             'interests': _interests,
           })
@@ -316,6 +322,16 @@ class _ProfilePageState extends State<ProfilePage> {
                     helperText: 'Tes amis te retrouvent avec cet identifiant.',
                   ),
                 ),
+                const SizedBox(height: 8),
+                PlaceField(
+                  controller: _city,
+                  label: 'Ville',
+                  hint: 'Où habites-tu ?',
+                  icon: Icons.location_city_rounded,
+                  search: searchCities,
+                  onSelected: (_) {},
+                ),
+                const SizedBox(height: 16),
                 TextField(
                   controller: _bio,
                   maxLength: 300,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme.dart';
 import 'voice.dart';
+import 'mentions.dart';
 
 /// Bulle de message (discussion d'activité et messages privés).
 class ChatBubble extends StatelessWidget {
@@ -72,8 +73,9 @@ class ChatBubble extends StatelessWidget {
                       onDark: mine,
                     ),
                   if (body.isNotEmpty)
-                    Text(
+                    MentionText(
                       body,
+                      linkColor: mine ? colors.onPrimary : null,
                       style: TextStyle(
                         color: mine ? colors.onPrimary : colors.onSurface,
                       ),

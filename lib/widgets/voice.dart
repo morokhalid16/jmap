@@ -10,6 +10,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../theme.dart';
 import 'ui.dart';
+import 'mentions.dart';
 
 /// Messages vocaux : enregistrement, envoi dans le bucket privé « audio », lecture.
 const _bucket = 'audio';
@@ -357,6 +358,7 @@ class _MessageComposerState extends State<MessageComposer> {
                 ? EmojiPanel(onPick: _insertEmoji)
                 : const SizedBox(width: double.infinity),
           ),
+          if (!_recording) MentionSuggestions(controller: _input),
           bar,
         ],
       ),

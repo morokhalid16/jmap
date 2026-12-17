@@ -85,7 +85,7 @@ class ProfileHeader extends StatelessWidget {
           Container(
             height: 120,
             decoration: BoxDecoration(
-              gradient: Brand.gradient,
+              color: scheme.primary.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(28),
             ),
           ),

@@ -11,6 +11,8 @@ import '../widgets/avatar.dart';
 import '../widgets/report_dialog.dart';
 import '../widgets/ui.dart';
 import 'user_page.dart';
+import '../widgets/mentions.dart';
+import '../widgets/send_to.dart';
 
 SupabaseClient get _db => Supabase.instance.client;
 String get _me => _db.auth.currentUser!.id;
@@ -295,7 +297,7 @@ class _StoryCircle extends StatelessWidget {
                     padding: const EdgeInsets.all(3),
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      gradient: ring == _Ring.unseen ? Brand.gradient : null,
+                      gradient: ring == _Ring.unseen ? Brand.storyRing : null,
                       color: ring == _Ring.seen ? scheme.outlineVariant : null,
                     ),
                     child: Container(
@@ -635,6 +637,24 @@ class _StoryViewerState extends State<StoryViewer>
                           ),
                         ),
                         const Spacer(),
+                        IconButton(
+                          tooltip: 'Envoyer à un ami',
+                          icon: const Icon(
+                            Icons.send_rounded,
+                            color: Colors.white,
+                          ),
+                          onPressed: () async {
+                            _progress.stop();
+                            await showSendSheet(
+                              context,
+                              SharedItem.story(
+                                id,
+                                _mine ? 'Ta story' : 'Story de ${_g.name}',
+                              ),
+                            );
+                            if (mounted) _progress.forward();
+                          },
+                        ),
                         PopupMenuButton<String>(
                           icon: const Icon(
                             Icons.more_horiz,
@@ -687,9 +707,10 @@ class _StoryViewerState extends State<StoryViewer>
                             color: Colors.black54,
                             borderRadius: BorderRadius.circular(14),
                           ),
-                          child: Text(
+                          child: MentionText(
                             caption,
                             textAlign: TextAlign.center,
+                            linkColor: Colors.white,
                             style: const TextStyle(
                               color: Colors.white,
                               fontSize: 16,

@@ -10,6 +10,8 @@ import '../widgets/ui.dart';
 import 'chat_page.dart';
 import 'create_activity_page.dart';
 import 'user_page.dart';
+import '../widgets/mentions.dart';
+import '../widgets/send_to.dart';
 
 /// Détail d'une activité : infos, participants, rejoindre / quitter / supprimer.
 /// Renvoie `true` si quelque chose a changé (pour rafraîchir la liste).
@@ -340,7 +342,15 @@ class _ActivityPageState extends State<ActivityPage> {
                             tooltip: 'Partager',
                             icon: const Icon(Icons.ios_share_rounded),
                             label: 'Partager',
-                            onTap: () => shareActivity(btnContext, a),
+                            onTap: () => showSendSheet(
+                              context,
+                              SharedItem.activity(
+                                widget.activityId,
+                                a['title'] as String,
+                              ),
+                              onShareElsewhere: () =>
+                                  shareActivity(btnContext, a),
+                            ),
                           ),
                         ),
                       ],
@@ -430,7 +440,7 @@ class _ActivityPageState extends State<ActivityPage> {
                     if (description.isNotEmpty) ...[
                       const SizedBox(height: 24),
                       const SectionTitle('À propos'),
-                      Text(
+                      MentionText(
                         description,
                         style: text.bodyLarge?.copyWith(height: 1.5),
                       ),

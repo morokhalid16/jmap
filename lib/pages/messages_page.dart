@@ -11,6 +11,7 @@ import '../widgets/report_dialog.dart';
 import '../widgets/ui.dart';
 import '../widgets/voice.dart';
 import 'user_page.dart';
+import '../widgets/send_to.dart';
 
 SupabaseClient get _db => Supabase.instance.client;
 String get _me => _db.auth.currentUser!.id;
@@ -473,6 +474,25 @@ class _ConversationPageState extends State<ConversationPage> {
                       itemBuilder: (context, i) {
                         final m = _messages[i];
                         final mine = m['sender_id'] == _me;
+                        if (m['shared_kind'] != null) {
+                          final note = m['body'] as String;
+                          return Column(
+                            crossAxisAlignment: mine
+                                ? CrossAxisAlignment.end
+                                : CrossAxisAlignment.start,
+                            children: [
+                              SharedMessageCard(message: m, mine: mine),
+                              if (note.isNotEmpty)
+                                ChatBubble(
+                                  body: note,
+                                  at: DateTime.parse(
+                                    m['created_at'] as String,
+                                  ).toLocal(),
+                                  mine: mine,
+                                ),
+                            ],
+                          );
+                        }
                         return ChatBubble(
                           body: m['body'] as String,
                           audioPath: m['audio_path'] as String?,
@@ -555,7 +575,14 @@ RealtimeChannel listenForDirectMessages(BuildContext context) {
             navigator,
             name: n.isEmpty ? 'Membre' : n,
             avatarPath: p?['avatar_path'] as String?,
-            text: text.isEmpty ? '🎤 Message vocal' : text,
+            text: text.isNotEmpty
+                ? text
+                : switch (m['shared_kind']) {
+                    'activity' => '📅 T\'a envoyé une activité',
+                    'story' => '📸 T\'a envoyé une story',
+                    'voice' => '🎧 T\'invite dans un salon vocal',
+                    _ => '🎤 Message vocal',
+                  },
             onTap: () => navigator.push(
               MaterialPageRoute(builder: (_) => ConversationPage(peerId: from)),
             ),

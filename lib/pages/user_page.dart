@@ -49,7 +49,7 @@ class _UserPageState extends State<UserPage> {
       final results = await Future.wait<dynamic>([
         _db
             .from('profiles')
-            .select('display_name, username, bio, interests, avatar_path')
+            .select('display_name, username, city, bio, interests, avatar_path')
             .eq('id', widget.userId)
             .maybeSingle(),
         _db
@@ -161,6 +161,27 @@ class _UserPageState extends State<UserPage> {
             textAlign: TextAlign.center,
             style: text.bodyMedium?.copyWith(
               color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        if (((p['city'] as String?) ?? '').trim().isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  Icons.place_outlined,
+                  size: 16,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  (p['city'] as String).trim(),
+                  style: text.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
             ),
           ),
         if (_follow != null) ...[

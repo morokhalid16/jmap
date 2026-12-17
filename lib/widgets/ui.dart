@@ -241,24 +241,15 @@ class GradientButton extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           gradient: Brand.gradient,
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: enabled
-              ? [
-                  BoxShadow(
-                    color: Brand.violet.withValues(alpha: 0.35),
-                    blurRadius: 20,
-                    offset: const Offset(0, 8),
-                  ),
-                ]
-              : null,
+          borderRadius: BorderRadius.circular(100),
         ),
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(
             onTap: enabled ? onPressed : null,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(100),
             child: SizedBox(
-              height: 56,
+              height: 52,
               child: Center(
                 child: loading
                     ? const SizedBox(
@@ -281,7 +272,8 @@ class GradientButton extends StatelessWidget {
                             style: const TextStyle(
                               color: Colors.white,
                               fontSize: 16,
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: -0.2,
                             ),
                           ),
                         ],
@@ -309,13 +301,6 @@ class BrandMark extends StatelessWidget {
       decoration: BoxDecoration(
         gradient: Brand.gradient,
         borderRadius: BorderRadius.circular(size * 0.3),
-        boxShadow: [
-          BoxShadow(
-            color: Brand.pink.withValues(alpha: 0.35),
-            blurRadius: 30,
-            offset: const Offset(0, 12),
-          ),
-        ],
       ),
       child: Icon(Icons.place_rounded, color: Colors.white, size: size * 0.5),
     );
@@ -493,13 +478,6 @@ class RoundGradientButton extends StatelessWidget {
         decoration: BoxDecoration(
           gradient: Brand.gradient,
           shape: BoxShape.circle,
-          boxShadow: [
-            BoxShadow(
-              color: Brand.violet.withValues(alpha: 0.35),
-              blurRadius: 10,
-              offset: const Offset(0, 3),
-            ),
-          ],
         ),
         child: Material(
           type: MaterialType.transparency,

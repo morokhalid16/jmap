@@ -4,7 +4,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'pages/auth_page.dart';
-import 'pages/home_page.dart';
+import 'pages/main_shell.dart';
 import 'theme.dart';
 
 // Les clés ne sont pas écrites dans le code : on les passe au lancement
@@ -105,7 +105,7 @@ class AuthGate extends StatelessWidget {
           duration: const Duration(milliseconds: 350),
           child: session == null
               ? const AuthPage(key: ValueKey('auth'))
-              : const HomePage(key: ValueKey('home')),
+              : const MainShell(key: ValueKey('home')),
         );
       },
     );

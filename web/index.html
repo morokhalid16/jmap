@@ -36,6 +36,14 @@
 
   <title>JMAP</title>
   <link rel="manifest" href="manifest.json">
+  <!-- Fond de la page aux couleurs de l'app (sinon bandes blanches autour de l'app
+       sur iPhone, pendant le chargement et sous la barre du haut / du bas) -->
+  <style>
+    html, body { margin: 0; height: 100%; background: #F7F6FC; }
+    @media (prefers-color-scheme: dark) {
+      html, body { background: #12111A; }
+    }
+  </style>
 </head>
 <body>
   <!--

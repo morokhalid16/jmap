@@ -69,6 +69,6 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>JMAP a besoin d'accéder à tes photos pour ta photo de profil et les photos de tes activités.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>JMAP a besoin du micro pour enregistrer tes messages vocaux.</string>
+	<string>JMAP a besoin du micro pour tes messages vocaux et les salons vocaux.</string>
 </dict>
 </plist>

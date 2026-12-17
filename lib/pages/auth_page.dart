@@ -85,18 +85,6 @@ class _AuthPageState extends State<AuthPage> {
     return Scaffold(
       body: Stack(
         children: [
-          // Fond : dégradé de la marque avec des halos lumineux
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: const BoxDecoration(gradient: Brand.gradient),
-              child: Stack(
-                children: [
-                  _glow(top: -80, left: -60, size: 260, opacity: 0.25),
-                  _glow(top: 120, right: -90, size: 220, opacity: 0.18),
-                ],
-              ),
-            ),
-          ),
           SafeArea(
             child: Center(
               child: SingleChildScrollView(
@@ -110,11 +98,8 @@ class _AuthPageState extends State<AuthPage> {
                         width: 76,
                         height: 76,
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(24),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.35),
-                          ),
+                          gradient: Brand.gradient,
+                          borderRadius: BorderRadius.circular(22),
                         ),
                         child: const Icon(
                           Icons.place_rounded,
@@ -125,18 +110,15 @@ class _AuthPageState extends State<AuthPage> {
                       const SizedBox(height: 18),
                       Text(
                         'JMAP',
-                        style: text.displaySmall?.copyWith(
-                          color: Colors.white,
-                          letterSpacing: 2,
-                        ),
+                        style: text.displaySmall?.copyWith(letterSpacing: -1),
                       ),
                       const SizedBox(height: 6),
                       Text(
                         'Trouve des gens pour faire\ndes trucs ensemble.',
                         textAlign: TextAlign.center,
                         style: text.titleMedium?.copyWith(
-                          color: Colors.white.withValues(alpha: 0.9),
-                          fontWeight: FontWeight.w500,
+                          color: scheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w400,
                           height: 1.35,
                         ),
                       ),
@@ -147,13 +129,7 @@ class _AuthPageState extends State<AuthPage> {
                         decoration: BoxDecoration(
                           color: scheme.surfaceContainerLow,
                           borderRadius: BorderRadius.circular(28),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.18),
-                              blurRadius: 40,
-                              offset: const Offset(0, 20),
-                            ),
-                          ],
+                          border: Border.all(color: scheme.outlineVariant),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -240,26 +216,6 @@ class _AuthPageState extends State<AuthPage> {
       ),
     );
   }
-
-  Widget _glow({
-    double? top,
-    double? left,
-    double? right,
-    required double size,
-    required double opacity,
-  }) => Positioned(
-    top: top,
-    left: left,
-    right: right,
-    child: Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: Colors.white.withValues(alpha: opacity),
-      ),
-    ),
-  );
 
   /// Bascule Connexion / Inscription façon « segmented control ».
   Widget _modeSwitch(ColorScheme scheme) {

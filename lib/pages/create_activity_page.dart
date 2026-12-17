@@ -8,6 +8,7 @@ import '../services/geo.dart';
 import '../services/photos.dart';
 import '../widgets/place_field.dart';
 import '../widgets/ui.dart';
+import '../widgets/mentions.dart';
 
 /// Formulaire de création d'une activité, ou de modification si [activity] est donné.
 /// Renvoie `true` si l'activité a été créée ou modifiée.
@@ -283,8 +284,10 @@ class _CreateActivityPageState extends State<CreateActivityPage> {
               minLines: 2,
               decoration: const InputDecoration(
                 labelText: 'Description (facultatif)',
+                helperText: 'Tape @ pour identifier un ami',
               ),
             ),
+            MentionSuggestions(controller: _description),
             PlaceField(
               controller: _city,
               label: 'Ville',

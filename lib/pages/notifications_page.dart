@@ -243,6 +243,13 @@ class _NotificationTile extends StatelessWidget {
       'like' => (Icons.favorite_rounded, Brand.pink, 'a aimé'),
       'comment' => (Icons.mode_comment_rounded, Brand.violet, 'a commenté'),
       'follow' => (Icons.person_add_rounded, Brand.orange, 'te suit'),
+      'mention' => (
+        Icons.alternate_email_rounded,
+        Brand.violet,
+        n['comment_id'] == null
+            ? 't\'a identifié dans'
+            : 't\'a identifié dans un commentaire sur',
+      ),
       'profile_note' => (
         Icons.visibility_off_rounded,
         const Color(0xFF6C5CE7),
